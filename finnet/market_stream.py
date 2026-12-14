@@ -13,7 +13,8 @@ MARKET_URL = "wss://ws-subscriptions-clob.polymarket.com/ws/market"
 
 class MarketStream:
     def __init__(self, market, *, connector=websockets.connect, max_attempts=3,
-                 retry_delay=1.0, heartbeat_interval=10.0, pong_timeout=10.0, snapshot_timeout=15.0):
+                 retry_delay=1.0, heartbeat_interval=10.0, pong_timeout=10.0, snapshot_timeout=15.0,
+                 on_disconnect=None):
         if max_attempts < 1 or retry_delay < 0 or heartbeat_interval <= 0 or pong_timeout <= 0 or snapshot_timeout <= 0:
             raise ValueError("parámetros de reconexión inválidos")
         self.market = market
@@ -24,6 +25,7 @@ class MarketStream:
         self.pong_timeout = pong_timeout
         self.snapshot_timeout = snapshot_timeout
         self.errors = []
+        self.on_disconnect = on_disconnect
 
     async def _heartbeat(self, socket, pong):
         while True:
@@ -76,12 +78,16 @@ class MarketStream:
         """Intentos totales acotados; una desconexión siempre invalida el estado."""
         for attempt in range(self.max_attempts):
             self.market.begin_connection()
+            disconnected = False
             try:
                 async with self.connector(MARKET_URL, open_timeout=15, close_timeout=3, ping_interval=None) as socket:
                     await self._session(socket)
             except (OSError, TimeoutError, InvalidEvent, websockets.exceptions.WebSocketException) as exc:
                 self.errors.append(f"{type(exc).__name__}: {exc}")
+                disconnected = True
             finally:
                 self.market.disconnect()
+                if disconnected and self.on_disconnect is not None:
+                    self.on_disconnect(self.market)
             if attempt + 1 < self.max_attempts:
                 await asyncio.sleep(self.retry_delay * (2 ** attempt))

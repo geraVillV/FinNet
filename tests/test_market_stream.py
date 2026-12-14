@@ -35,6 +35,15 @@ class Socket:
 
 
 class MarketStreamTests(unittest.IsolatedAsyncioTestCase):
+    async def test_disconnect_notifies_after_invalidation(self):
+        market = MarketBook('market', 'yes', 'no')
+        socket = Socket([], market)
+        calls = []
+        stream = MarketStream(market, connector=lambda *a, **k: socket, max_attempts=1,
+                              on_disconnect=lambda book: calls.append((book.condition_id, book.status)))
+        await stream.run()
+        self.assertEqual(calls, [('market', BookStatus.DESYNCED)])
+
     async def test_reconnect_gets_fresh_snapshots_and_invalidates(self):
         market = MarketBook("market", "yes", "no")
         first = Socket([snapshot("yes"), snapshot("no")], market)
