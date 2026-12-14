@@ -1,0 +1,9 @@
+# Experimento de Polymarket: observación inicial
+
+Ejecución real del 14 de diciembre de 2026, entre las 02:54:32 y las 02:55:09 UTC. Resumen extraído del reporte JSON generado por `polymarket_probe.py`. Se consultaron datos públicos sin enviar órdenes. Para repetir el procedimiento, seguir `experiments/README.md` y ejecutar `python experiments/polymarket_probe.py --markets 5 --seconds 15` dentro del entorno indicado; los datos posteriores serán distintos.
+
+Gamma identificó cinco mercados activos de versión v1 con YES y NO. CLOB `/book` devolvió 10 de 10 libros con identidades coincidentes y asks disponibles. No se publican cotizaciones, cantidades ni identificadores de los mercados, ya que los permisos de redistribución de datos no están explícitamente confirmados.
+
+En el primer mercado, la conexión WebSocket inicial recibió dos eventos `book`, seis eventos `price_change` y un `PONG`. Tras un cierre controlado, una nueva conexión recibió dos eventos `book`, nueve eventos `price_change` y un `PONG`. En ambas se observaron snapshots para los dos activos. El reporte no registró errores REST ni WebSocket. El cierre controlado no prueba recuperación ante una caída de red real.
+
+Los libros REST se consultaron secuencialmente, por lo que no representan una observación simultánea. Las cotizaciones pueden cambiar y los timestamps de origen no garantizan frescura o ejecución. No se reconstruyó el libro con las actualizaciones ni se evaluaron profundidad para un tamaño objetivo, comisiones, otros costos o riesgo de ejecución. Ninguna suma de asks demuestra una ganancia realizable. La muestra no acredita cobertura general ni estabilidad operativa. Los [términos de Polymarket](https://polymarket.com/tos), vigentes desde el 11 de agosto de 2026, restringen herramientas de extracción y establecen una licencia limitada; el alcance aplicable a consultas automatizadas por API y a la redistribución académica sigue pendiente de aclaración.
