@@ -1,0 +1,16 @@
+# Experimento de datos públicos de Polymarket
+
+Sonda exploratoria de cinco a diez mercados binarios activos. Usa la versión del mercado para asociar resultados con `clobTokenIds` (v1) o `positionIds` (v2), consulta ambos libros y observa dos conexiones sucesivas al WebSocket. No envía órdenes ni requiere credenciales.
+
+Preparación desde la raíz (Python 3.10 o posterior):
+
+```sh
+python3 -m venv .venv
+.venv/bin/pip install -r experiments/requirements.txt
+```
+
+Pruebas unitarias sin red: `.venv/bin/python -m unittest discover -s tests -v`. Prueba real: `.venv/bin/python experiments/polymarket_probe.py --markets 5 --seconds 15`. El JSON se imprime en pantalla; puede redirigirse a un archivo local fuera del repositorio. Las dos conexiones duran hasta `seconds` cada una y la segunda comprueba la resuscripción tras cierre controlado. Los mensajes son observaciones y los timestamps de la fuente se conservan sin interpretación; los de recepción están en UTC. El programa tolera 429 con reintentos limitados, errores de red y libros vacíos.
+
+El código de salida es 0 si se encuentra la cantidad solicitada de mercados, se consultan ambos libros de cada uno y las dos conexiones WebSocket reciben snapshots válidos de ambos activos sin errores registrados. Es 1 si falta alguna de esas condiciones o se registra un error, incluso parcial. El campo `summary` del JSON indica el resultado y detalla los fallos; se conservan también los errores por mercado y conexión. Un libro sin asks o una ventana sin cambios de precio no constituyen por sí mismos un error, y no se requiere encontrar arbitraje.
+
+Las respuestas REST no son simultáneas, las cotizaciones pueden cambiar y el programa no reconstruye el libro ni calcula costos o ganancias. La disponibilidad pública no acredita derechos de redistribución; revisar condiciones antes de publicar datos. Fuentes: https://docs.polymarket.com/market-data/market-details, https://docs.polymarket.com/api-reference/market-data/get-order-book y https://docs.polymarket.com/market-data/websocket/market-channel.
