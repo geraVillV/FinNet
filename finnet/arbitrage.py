@@ -97,20 +97,30 @@ def evaluate(snapshot, metadata, fees, sizes, now, config, current_connection_id
         details.update(yes_cost=yes_cost, no_cost=no_cost, gross_margin=gross,
                        yes_fee=yes_fee, no_fee=no_fee)
         minimum, tick = metadata.minimum_order_usdc, metadata.tick_size
+        shares_minimum = metadata.minimum_order_shares
         if (not isinstance(minimum, Decimal) or not minimum.is_finite() or minimum < 0 or
-                not isinstance(tick, Decimal) or not tick.is_finite() or tick <= 0):
+                not isinstance(tick, Decimal) or not tick.is_finite() or tick <= 0 or
+                not isinstance(shares_minimum, Decimal) or not shares_minimum.is_finite() or shares_minimum < 0):
             results.append(result(insufficient, 'UNKNOWN_CONSTRAINTS', **details)); continue
+        if size < shares_minimum:
+            results.append(result(insufficient, 'BELOW_MINIMUM_SHARES', **details)); continue
         if yes_cost < minimum or no_cost < minimum:
             results.append(result(insufficient, 'BELOW_MINIMUM_ORDER', **details)); continue
         if yes_fee is None or no_fee is None:
             results.append(result(insufficient, 'UNKNOWN_FEES', **details)); continue
+        trading_margin = gross - yes_fee - no_fee
+        details['trading_margin'] = trading_margin
         if (not isinstance(config.other_costs, Decimal) or not config.other_costs.is_finite()
                 or config.other_costs < 0):
-            results.append(result(insufficient, 'UNKNOWN_OTHER_COSTS', **details)); continue
-        net = gross - yes_fee - no_fee - config.other_costs
+            if trading_margin <= 0:
+                results.append(result(ResultStatus.NO_OPPORTUNITY, 'TRADING_MARGIN_NOT_POSITIVE', **details))
+            else:
+                results.append(result(ResultStatus.TRADING_CANDIDATE, 'POSITIVE_TRADING_MARGIN_UNKNOWN_OTHER_COSTS', **details))
+            continue
+        net = trading_margin - config.other_costs
         details['other_costs'] = config.other_costs
         status = ResultStatus.POTENTIAL_OPPORTUNITY if net > config.minimum_net_margin else ResultStatus.NO_OPPORTUNITY
-        results.append(result(status, 'NET_POSITIVE' if status == ResultStatus.POTENTIAL_OPPORTUNITY else 'NET_NOT_ABOVE_THRESHOLD', net_margin=net, **details))
+        results.append(result(status, 'NET_POSITIVE' if status == ResultStatus.POTENTIAL_OPPORTUNITY else 'NET_NOT_ABOVE_THRESHOLD', net_margin=net, total_net_profit=net, **details))
     return tuple(results)
 
 

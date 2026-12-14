@@ -9,6 +9,7 @@ class ResultStatus(str, Enum):
     NO_OPPORTUNITY = 'NO_OPPORTUNITY'
     INSUFFICIENT_DATA = 'INSUFFICIENT_DATA'
     INVALID_MARKET = 'INVALID_MARKET'
+    TRADING_CANDIDATE = 'TRADING_CANDIDATE'
 
 
 @dataclass(frozen=True)
@@ -23,6 +24,7 @@ class MarketMetadata:
     received_at: float
     minimum_order_usdc: Decimal | None
     tick_size: Decimal | None
+    minimum_order_shares: Decimal | None = None
 
 
 @dataclass(frozen=True)
@@ -57,9 +59,11 @@ class Evaluation:
     yes_cost: Decimal | None = None
     no_cost: Decimal | None = None
     gross_margin: Decimal | None = None
+    trading_margin: Decimal | None = None
     yes_fee: Decimal | None = None
     no_fee: Decimal | None = None
     other_costs: Decimal | None = None
     net_margin: Decimal | None = None
+    total_net_profit: Decimal | None = None
     fee_estimation: str = 'unrounded_per_level'
-    schema_version: str = '1'
+    schema_version: str = '2'

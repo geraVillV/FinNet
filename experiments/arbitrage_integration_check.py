@@ -39,7 +39,7 @@ def decimal(value):
         return None
 
 
-def adapt_market(gamma, clob, received_at):
+def adapt_market(gamma, clob, received_at, books=()):
     pair = market_pair(gamma)
     if not pair or pair['version'] != 'v1' or not isinstance(clob, dict):
         raise ValueError('Mercado v1 inválido')
@@ -53,15 +53,26 @@ def adapt_market(gamma, clob, received_at):
     if not matches or clob.get('c') != pair['condition_id'] or clob.get('v') != 'v1':
         raise ValueError('Identidad Gamma y CLOB incompatible')
     issues = []
-    minimum, clob_min = decimal(gamma.get('orderMinSize')), decimal(clob.get('mos'))
+    minimum = decimal(gamma.get('orderMinSize'))
     tick, clob_tick = decimal(gamma.get('orderPriceMinTickSize')), decimal(clob.get('mts'))
-    if minimum is None or minimum != clob_min or tick is None or tick <= 0 or tick != clob_tick:
+    if minimum is None or tick is None or tick <= 0 or tick != clob_tick:
         issues.append('UNKNOWN_CONSTRAINTS')
         minimum, tick = None, None
+    issues.append('MOS_UNIT_UNKNOWN')
+    shares = None
+    if len(books) == 2:
+        by_asset = {b.get('asset_id'): b for b in books if isinstance(b, dict)}
+        if (set(by_asset) == set(pair['assets'].values()) and
+                all(b.get('market') == pair['condition_id'] for b in by_asset.values())):
+            minima = [decimal(b.get('min_order_size')) for b in by_asset.values()]
+            if all(value is not None for value in minima):
+                shares = max(minima)
+    if shares is None:
+        issues.append('UNKNOWN_SHARE_MINIMUM')
     metadata = MarketMetadata(pair['condition_id'], 'v1',
                               (('Yes', pair['assets']['yes']), ('No', pair['assets']['no'])),
                               gamma.get('active'), gamma.get('closed'), gamma.get('acceptingOrders'),
-                              gamma.get('enableOrderBook'), received_at, minimum, tick)
+                              gamma.get('enableOrderBook'), received_at, minimum, tick, shares)
     enabled, gs, cs = gamma.get('feesEnabled'), gamma.get('feeSchedule'), clob.get('fd')
     fees = FeeSchedule(None)
     if enabled is False and cs is None and gs is None:
@@ -108,13 +119,26 @@ def utc(seconds):
     return datetime.fromtimestamp(seconds, timezone.utc).isoformat()
 
 
-def evaluation_record(result):
+def evaluation_record(result, connection_status=None):
     record = asdict(result)
+    for side in ('yes', 'no'):
+        received = getattr(result, f'{side}_received_at')
+        record[f'{side}_last_book_message_age_seconds'] = None if received is None else result.evaluated_at - received
+    record['connection_status'] = connection_status
+    record['last_independently_verified_book_age_seconds'] = None
     for key in ('evaluated_at', 'yes_received_at', 'no_received_at'):
         record[key] = utc(record[key]) if record[key] is not None else None
     for key in ('yes_source_timestamp', 'no_source_timestamp'):
         record[key] = utc(record[key] / 1000) if record[key] is not None else None
     return record
+
+
+def less_extreme(market):
+    try:
+        prices = json.loads(market['outcomePrices'])
+        return len(prices) == 2 and all(Decimal('0.2') <= Decimal(p) <= Decimal('0.8') for p in prices)
+    except (KeyError, ValueError, TypeError, InvalidOperation):
+        return False
 
 
 def successful_observation(errors, events, ready_seen):
@@ -134,15 +158,19 @@ async def run(seconds, sizes, max_age):
         if not isinstance(page, list):
             raise ValueError('Gamma no devolvió una lista')
         selected = next(((m, p) for m in page if isinstance(m, dict) and
-                         (p := market_pair(m)) and p['version'] == 'v1'), None)
+                         (p := market_pair(m)) and p['version'] == 'v1' and less_extreme(m)), None)
         if selected is None:
             raise ValueError('No se encontró mercado binario v1')
         gamma, pair = selected
         clob, clob_time = await asyncio.to_thread(fetch, 'https://clob.polymarket.com/clob-markets/' + pair['condition_id'])
-        metadata, fees, issues = adapt_market(gamma, clob, min(gamma_time, clob_time))
+        yes_book, yes_time = await asyncio.to_thread(fetch, 'https://clob.polymarket.com/book?' + urlencode({'token_id': pair['assets']['yes']}))
+        no_book, no_time = await asyncio.to_thread(fetch, 'https://clob.polymarket.com/book?' + urlencode({'token_id': pair['assets']['no']}))
+        metadata, fees, issues = adapt_market(gamma, clob, min(gamma_time, clob_time, yes_time, no_time), (yes_book, no_book))
         report['market'] = pair
         report['metadata'] = {'gamma_received_at_utc': utc(gamma_time), 'clob_received_at_utc': utc(clob_time),
                               'minimum_order_usdc': metadata.minimum_order_usdc, 'tick_size': metadata.tick_size,
+                              'minimum_order_shares': metadata.minimum_order_shares, 'mos_raw': clob.get('mos'),
+                              'mos_unit': 'unknown',
                               'fees_enabled': fees.enabled, 'fee_rate': fees.rate, 'fee_exponent': fees.exponent,
                               'issues': issues}
         book = CountingBook(pair['condition_id'], pair['assets']['yes'], pair['assets']['no'])
@@ -155,7 +183,8 @@ async def run(seconds, sizes, max_age):
             ready_seen = ready_seen or book.status == BookStatus.READY
             results = coordinator.poll(time.time())
             if results:
-                report['evaluations'].extend(evaluation_record(r) for r in results)
+                for r in results:
+                    report['evaluations'].append(evaluation_record(r, book.status.value))
             if task.done():
                 await task
                 raise RuntimeError('El stream terminó antes del cierre')
@@ -169,7 +198,7 @@ async def run(seconds, sizes, max_age):
         if coordinator is not None:
             final = coordinator.poll(time.time())
             if final:
-                report['evaluations'].extend(evaluation_record(r) for r in final)
+                report['evaluations'].extend(evaluation_record(r, book.status.value) for r in final)
         if book is not None:
             report['events'] = dict(book.counts)
         if stream is not None:

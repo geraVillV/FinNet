@@ -21,7 +21,7 @@ class ArbitrageTests(unittest.TestCase):
         self.market.process(event('yes', [('0.4', '2'), ('0.45', '3')]), 100.0)
         self.market.process(event('no', [('0.5', '5')]), 100.0)
         self.meta = MarketMetadata('condition', 'v1', (('Yes', 'yes'), ('No', 'no')),
-                                   True, False, True, True, 100.0, D('0'), D('0.01'))
+                                   True, False, True, True, 100.0, D('0'), D('0.01'), D('0'))
         self.config = EvaluationConfig(10, 10, 2, 1, 10, D('0'), D('0'))
 
     def run_eval(self, sizes=(D('2'),), fee=None, snap=None, meta=None, now=101.0):
@@ -92,13 +92,33 @@ class ArbitrageTests(unittest.TestCase):
     def test_unknown_other_costs_do_not_produce_net_margin(self):
         self.config = replace(self.config, other_costs=None)
         result, = self.run_eval()
-        self.assertEqual(result.reason_code, 'UNKNOWN_OTHER_COSTS')
+        self.assertEqual(result.reason_code, 'POSITIVE_TRADING_MARGIN_UNKNOWN_OTHER_COSTS')
+        self.assertEqual(result.trading_margin, D('0.2'))
+        self.assertEqual(result.status, ResultStatus.TRADING_CANDIDATE)
         self.assertIsNone(result.net_margin)
+        self.assertIsNone(result.total_net_profit)
+
+    def test_share_and_monetary_minima_are_independent(self):
+        metadata = replace(self.meta, minimum_order_shares=D('3'), minimum_order_usdc=D('0.1'))
+        self.assertEqual(self.run_eval(meta=metadata)[0].reason_code, 'BELOW_MINIMUM_SHARES')
+        metadata = replace(metadata, minimum_order_shares=D('1'), minimum_order_usdc=D('1'))
+        self.assertEqual(self.run_eval(meta=metadata)[0].reason_code, 'BELOW_MINIMUM_ORDER')
+        metadata = replace(metadata, minimum_order_usdc=D('0.1'))
+        self.assertEqual(self.run_eval(meta=metadata)[0].status, ResultStatus.POTENTIAL_OPPORTUNITY)
+        self.assertEqual(self.run_eval(meta=replace(metadata, minimum_order_shares=None))[0].reason_code, 'UNKNOWN_CONSTRAINTS')
+
+    def test_negative_trading_margin_is_no_opportunity_with_unknown_costs(self):
+        self.config = replace(self.config, other_costs=None)
+        result, = self.run_eval(fee=FeeSchedule(True, D('0.5'), 1))
+        self.assertEqual(result.status, ResultStatus.NO_OPPORTUNITY)
+        self.assertLess(result.trading_margin, 0)
+        self.assertIsNone(result.total_net_profit)
 
     def test_other_costs_reduce_margin(self):
         self.config = replace(self.config, other_costs=D('0.25'))
         result, = self.run_eval()
         self.assertEqual(result.net_margin, D('-0.05'))
+        self.assertEqual(result.total_net_profit, D('-0.05'))
 
     def test_timestamp_skew_and_metadata_age(self):
         self.market.begin_connection()

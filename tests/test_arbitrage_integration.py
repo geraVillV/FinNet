@@ -26,6 +26,11 @@ def event(token):
             'bids': [], 'asks': [{'price': '0.4', 'size': '100'}]}
 
 
+def books():
+    return ({'market': 'c', 'asset_id': '1', 'min_order_size': '2'},
+            {'market': 'c', 'asset_id': '2', 'min_order_size': '3'})
+
+
 class IntegrationTests(unittest.TestCase):
     def test_success_requires_ready_snapshots_from_both_assets(self):
         self.assertFalse(successful_observation([], {'book': 2}, False))
@@ -35,10 +40,16 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(decode_json('{"rate":0.1234567890123456789}')['rate'], D('0.1234567890123456789'))
 
     def test_adapter_validates_cross_source_metadata(self):
-        m, f, issues = adapt_market(gamma(), clob(), 100.0)
+        m, f, issues = adapt_market(gamma(), clob(), 100.0, books())
         self.assertEqual(m.minimum_order_usdc, D('5'))
+        self.assertEqual(m.minimum_order_shares, D('3'))
         self.assertEqual(f.rate, D('0.05'))
-        self.assertEqual(issues, ())
+        self.assertIn('MOS_UNIT_UNKNOWN', issues)
+
+    def test_missing_book_minimum_does_not_invent_shares(self):
+        m, _, issues = adapt_market(gamma(), clob(), 100.0)
+        self.assertIsNone(m.minimum_order_shares)
+        self.assertIn('UNKNOWN_SHARE_MINIMUM', issues)
 
     def test_unknown_and_conflicting_fees(self):
         c = clob(); c.pop('fd')
@@ -51,9 +62,9 @@ class IntegrationTests(unittest.TestCase):
 
     def test_incomplete_constraints_and_identity_mismatch(self):
         c = clob(); c.pop('mos')
-        metadata, _, issues = adapt_market(gamma(), c, 100.0)
-        self.assertIsNone(metadata.minimum_order_usdc)
-        self.assertIn('UNKNOWN_CONSTRAINTS', issues)
+        metadata, _, issues = adapt_market(gamma(), c, 100.0, books())
+        self.assertEqual(metadata.minimum_order_usdc, D('5'))
+        self.assertIn('MOS_UNIT_UNKNOWN', issues)
         c = clob(); c['t'][0]['t'] = 'other'
         with self.assertRaises(ValueError):
             adapt_market(gamma(), c, 100.0)
@@ -61,10 +72,10 @@ class IntegrationTests(unittest.TestCase):
     def test_coordinator_expires_and_invalidates_disconnected_state(self):
         market = MarketBook('c', '1', '2'); market.begin_connection()
         market.process(event('1'), 100.0); market.process(event('2'), 100.0)
-        metadata, fees, _ = adapt_market(gamma(), clob(), 100.0)
+        metadata, fees, _ = adapt_market(gamma(), clob(), 100.0, books())
         cfg = EvaluationConfig(5, 5, 2, 1, 100, D('0'), None)
         coordinator = Coordinator(market, metadata, fees, (D('25'),), cfg)
-        self.assertEqual(coordinator.poll(101.0)[0].reason_code, 'UNKNOWN_OTHER_COSTS')
+        self.assertEqual(coordinator.poll(101.0)[0].reason_code, 'POSITIVE_TRADING_MARGIN_UNKNOWN_OTHER_COSTS')
         self.assertIsNone(coordinator.poll(102.0))
         self.assertEqual(coordinator.poll(106.0)[0].reason_code, 'STALE_BOOK')
         market.disconnect()
@@ -72,7 +83,7 @@ class IntegrationTests(unittest.TestCase):
 
     def test_unknown_fees_do_not_create_opportunity(self):
         c = clob(); c.pop('fd')
-        metadata, fees, _ = adapt_market(gamma(), c, 100.0)
+        metadata, fees, _ = adapt_market(gamma(), c, 100.0, books())
         market = MarketBook('c', '1', '2'); market.begin_connection()
         market.process(event('1'), 100.0); market.process(event('2'), 100.0)
         cfg = EvaluationConfig(5, 5, 2, 1, 100, D('0'), D('0'))
