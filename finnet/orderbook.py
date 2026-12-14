@@ -28,6 +28,25 @@ class TokenBook:
     has_snapshot: bool = False
 
 
+@dataclass(frozen=True)
+class BookSnapshot:
+    asks: tuple
+    source_timestamp: int | None
+    received_at: float | None
+    has_snapshot: bool
+
+
+@dataclass(frozen=True)
+class MarketSnapshot:
+    condition_id: str
+    yes_token: str
+    no_token: str
+    status: BookStatus
+    connection_id: int
+    yes: BookSnapshot
+    no: BookSnapshot
+
+
 def _number(value, *, price=False, allow_zero=False):
     if not isinstance(value, str):
         raise InvalidEvent("precio o tamaño no es una cadena decimal")
@@ -68,13 +87,25 @@ class MarketBook:
         self.yes_token, self.no_token = yes_token, no_token
         self.books = {yes_token: TokenBook(), no_token: TokenBook()}
         self.status = BookStatus.DESYNCED
+        self.connection_id = 0
 
     def begin_connection(self):
+        self.connection_id += 1
         self.books = {self.yes_token: TokenBook(), self.no_token: TokenBook()}
         self.status = BookStatus.WAITING_SNAPSHOT
 
     def disconnect(self):
         self.status = BookStatus.DESYNCED
+
+    def snapshot(self):
+        """Copia síncrona: invocar en el mismo hilo que procesa los eventos."""
+        def copy(token):
+            book = self.books[token]
+            return BookSnapshot(tuple(sorted(book.asks.items())), book.source_timestamp,
+                                book.received_at, book.has_snapshot)
+        return MarketSnapshot(self.condition_id, self.yes_token, self.no_token,
+                              self.status, self.connection_id,
+                              copy(self.yes_token), copy(self.no_token))
 
     def process(self, event: dict, received_at: float):
         """Aplicar un mensaje de la conexión actual; falla cerrada ante anomalías."""
