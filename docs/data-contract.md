@@ -125,7 +125,7 @@ Con `valid_evaluations=0`, el dashboard indica **sin datos válidos**, nunca aus
 
 ## Estado vigente, historial y recuperación
 
-Redis almacenará la última evaluación por mercado, estrategia, tamaño y configuración, los episodios activos y resúmenes vigentes, con TTL configurable. El dashboard comprobará timestamps y expiración: una clave ausente o caduca significa estado desconocido o desactualizado, no ausencia de señal. PostgreSQL conservará episodios, resúmenes y evaluaciones recientes, incluidas las inválidas. Propuesta inicial configurable: evaluaciones 7 días, episodios 90 días y resúmenes 90 días; la retención definitiva queda sujeta al volumen y acuerdo del equipo. La eliminación de evaluaciones antiguas no debe alterar resúmenes ya consolidados.
+Redis almacenará la última evaluación por mercado, estrategia, tamaño y configuración, los episodios activos y resúmenes vigentes, con TTL configurable. El dashboard comprobará timestamps y expiración: una clave ausente o caduca significa estado desconocido o desactualizado, no ausencia de señal. Durante el MVP PostgreSQL conservará episodios, resúmenes y evaluaciones, incluidas las inválidas, sin purga automática ni manual. Una política de retención y compactación queda pendiente para una etapa posterior.
 
 Las escrituras son idempotentes: un `evaluation_id` estable identifica cada intento, un `episode_id` se asigna una vez al inicio y se reutiliza en actualizaciones y cierre, y el resumen usa su clave compuesta. Las actualizaciones de un episodio o resumen no deben reemplazar versiones más recientes con reintentos antiguos. No se identifican intentos distintos usando solo el contenido del libro, pues eso sesgaría la cobertura.
 
