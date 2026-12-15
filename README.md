@@ -10,7 +10,9 @@ Como alternativa, se está explorando un alcance centrado en las relaciones entr
 
 ## Estado actual
 
-El proyecto está en fase de investigación de fuentes y viabilidad. Se realizaron consultas exploratorias de metadatos y series históricas públicas de Polymarket, y se identificaron limitaciones de licencia en fuentes gratuitas de precios de acciones. Todavía no hay una aplicación, API, interfaz web ni contenedores implementados.
+El proyecto cuenta con componentes observacionales para mercados binarios de Polymarket, persistencia PostgreSQL y una proyección temporal Redis. La configuración Docker permite ejecutar una prueba acotada; el monitor continuo y la interfaz web están pendientes.
+
+Para configurar y ejecutar la infraestructura, consultar [docs/docker.md](docs/docker.md).
 
 ## Principios
 

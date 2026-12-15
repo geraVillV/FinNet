@@ -1,0 +1,11 @@
+**
+!finnet/
+!finnet/*.py
+!finnet/*.sql
+!experiments/
+!experiments/*.py
+!experiments/requirements.txt
+!requirements-persistence.txt
+!requirements-redis.txt
+**/__pycache__/
+**/*.pyc
