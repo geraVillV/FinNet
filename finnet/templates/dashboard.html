@@ -310,7 +310,7 @@
     }
 
     .controls { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
-    select, .btn {
+    select, .btn, .search-input {
       background: var(--surface-2);
       color: var(--text);
       border: 1px solid var(--border-strong);
@@ -318,14 +318,24 @@
       padding: 0.38rem 0.7rem;
       font-size: 0.8rem;
       font-weight: 500;
-      cursor: pointer;
       max-width: 360px;
       transition: border-color 0.15s ease, background 0.15s ease;
     }
-    select:hover, .btn:hover {
+    select, .btn { cursor: pointer; }
+    .search-input { min-width: 210px; outline: none; }
+    .search-input:focus, select:hover, .btn:hover {
       border-color: var(--cyan);
       background: var(--surface-hover);
     }
+    .ext-link {
+      color: var(--cyan);
+      text-decoration: none;
+      font-size: 0.72rem;
+      font-family: var(--mono);
+      margin-left: 0.35rem;
+      opacity: 0.85;
+    }
+    .ext-link:hover { opacity: 1; text-decoration: underline; }
 
     .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; font-size: 0.83rem; }
@@ -561,6 +571,9 @@
             <h2>Libros de órdenes binarios en tiempo real</h2>
             <small>Ordenados por menor costo unitario VWAP · Arbitraje bruto existe solo debajo de $1.0000 antes de fees</small>
           </div>
+          <div class="controls">
+            <input type="search" id="live-search" class="search-input" placeholder="Filtrar mercado en vivo..." />
+          </div>
         </div>
         <div class="table-wrap">
           <table>
@@ -732,10 +745,12 @@
 
   <script>
     let lastHistory = null;
+    let lastLiveMarkets = [];
     const tabs = document.querySelectorAll('.tab-btn');
     const secLive = document.getElementById('tab-live');
     const secHist = document.getElementById('tab-history');
     const chartSelect = document.getElementById('chart-market-select');
+    const liveSearch = document.getElementById('live-search');
 
     tabs.forEach(btn => {
       btn.addEventListener('click', () => {
@@ -785,9 +800,12 @@
       return n.toFixed(0);
     }
 
-    function marketCell(title, id, vol, yesPct, noPct) {
+    function marketCell(title, id, vol, yesPct, noPct, url) {
       const safeTitle = escHtml(title || 'Mercado binario Polymarket');
       const safeId = escHtml(id || '');
+      const linkHtml = (url && /^https:\/\/polymarket\.com\//.test(String(url)))
+        ? `<a class="ext-link" href="${escHtml(url)}" target="_blank" rel="noopener noreferrer" title="Ver mercado en Polymarket">↗ Polymarket</a>`
+        : '';
       let barHtml = '';
       if (yesPct !== null && yesPct !== undefined && noPct !== null && noPct !== undefined) {
         const y = Math.max(0, Number(yesPct));
@@ -805,7 +823,7 @@
           </div>
         `;
       }
-      return `<td class="market-cell"><span class="market-title">${safeTitle}</span><span class="market-sub" title="${safeId}">${escHtml(shortId(id))}${escHtml(fmtUsd(vol))}</span>${barHtml}</td>`;
+      return `<td class="market-cell"><span class="market-title">${safeTitle}${linkHtml}</span><span class="market-sub" title="${safeId}">${escHtml(shortId(id))}${escHtml(fmtUsd(vol))}</span>${barHtml}</td>`;
     }
 
     function fmtNum(val, dec) {
@@ -954,7 +972,7 @@
       tbody.innerHTML = rows.map(ev => `
         <tr class="${ev.signal_positive ? 'positive' : ''}">
           <td class="mono">${fmtTime(ev.evaluated_at)}</td>
-          ${marketCell(ev.market_title, ev.condition_id, ev.volume_24hr, ev.yes_pct, ev.no_pct)}
+          ${marketCell(ev.market_title, ev.condition_id, ev.volume_24hr, ev.yes_pct, ev.no_pct, ev.market_url)}
           ${priceCell(ev.yes_best_ask, ev.yes_pct, 'yes')}
           ${priceCell(ev.no_best_ask, ev.no_pct, 'no')}
           ${askSumCell(ev.best_ask_sum)}
@@ -982,6 +1000,34 @@
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
+
+    function renderLiveTable() {
+      const tbody = document.getElementById('live-tbody');
+      const q = (liveSearch.value || '').trim().toLowerCase();
+      const filtered = lastLiveMarkets.filter(m =>
+        !q || (m.market_title || '').toLowerCase().includes(q) || (m.condition_id || '').toLowerCase().includes(q)
+      );
+      if (!filtered.length) {
+        tbody.innerHTML = '<tr><td colspan="10" class="notice">Ningún mercado coincide con el filtro actual.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = filtered.map(m => `
+        <tr class="${m.signal_positive ? 'positive' : ''}">
+          ${marketCell(m.market_title, m.condition_id, m.volume_24hr, m.yes_pct, m.no_pct, m.market_url)}
+          ${priceCell(m.yes_best_ask, m.yes_pct, 'yes')}
+          ${priceCell(m.no_best_ask, m.no_pct, 'no')}
+          ${askSumCell(m.best_ask_sum)}
+          ${vwapCell(m.combined_cost, m.slippage)}
+          <td class="mono">${escHtml(fmtCompactShares(m.yes_depth))} / ${escHtml(fmtCompactShares(m.no_depth))}<span class="sub-val">lote ${fmtNum(m.size, 0)} sh</span></td>
+          <td class="mono">${m.total_fee !== null ? '$' + escHtml(m.total_fee) : '—'}</td>
+          <td class="mono ${m.signal_positive ? 'pos' : 'neg'}">$${fmtNum(m.trading_margin, 2)}</td>
+          <td>${statusPill(m.status, m.signal_positive)}</td>
+          <td class="mono">${fmtTime(m.evaluated_at)}</td>
+        </tr>
+      `).join('');
+    }
+
+    liveSearch.addEventListener('input', renderLiveTable);
 
     async function loadLive() {
       const badge = document.getElementById('health-badge');
@@ -1030,6 +1076,7 @@
         }
 
         if (!data.markets.length) {
+          lastLiveMarkets = [];
           const msg = isUnavailable
             ? `Infraestructura no disponible (${escHtml(data.error)}).`
             : 'Recibiendo snapshots iniciales desde Polymarket CLOB WebSocket...';
@@ -1037,20 +1084,8 @@
           return;
         }
 
-        tbody.innerHTML = data.markets.map(m => `
-          <tr class="${m.signal_positive ? 'positive' : ''}">
-            ${marketCell(m.market_title, m.condition_id, m.volume_24hr, m.yes_pct, m.no_pct)}
-            ${priceCell(m.yes_best_ask, m.yes_pct, 'yes')}
-            ${priceCell(m.no_best_ask, m.no_pct, 'no')}
-            ${askSumCell(m.best_ask_sum)}
-            ${vwapCell(m.combined_cost, m.slippage)}
-            <td class="mono">${escHtml(fmtCompactShares(m.yes_depth))} / ${escHtml(fmtCompactShares(m.no_depth))}<span class="sub-val">lote ${fmtNum(m.size, 0)} sh</span></td>
-            <td class="mono">${m.total_fee !== null ? '$' + escHtml(m.total_fee) : '—'}</td>
-            <td class="mono ${m.signal_positive ? 'pos' : 'neg'}">$${fmtNum(m.trading_margin, 2)}</td>
-            <td>${statusPill(m.status, m.signal_positive)}</td>
-            <td class="mono">${fmtTime(m.evaluated_at)}</td>
-          </tr>
-        `).join('');
+        lastLiveMarkets = data.markets;
+        renderLiveTable();
       } catch (err) {
         badge.className = 'badge err';
         badge.innerHTML = '<span class="pulse-dot"></span>Error de red';
@@ -1115,7 +1150,7 @@
           epBody.innerHTML = data.episodes.map(ep => `
             <tr>
               <td class="mono">${fmtTime(ep.started_at)}</td>
-              ${marketCell(ep.market_title, ep.condition_id, null, null, null)}
+              ${marketCell(ep.market_title, ep.condition_id, null, null, null, ep.market_url)}
               <td class="mono">${fmtNum(ep.size)}</td>
               <td><span class="pill ${ep.status === 'ACTIVE' ? 'ok' : ''}">${escHtml(ep.status)}</span></td>
               <td class="mono pos">$${fmtNum(ep.initial_trading_margin, 2)}</td>

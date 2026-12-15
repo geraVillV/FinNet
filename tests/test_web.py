@@ -1,17 +1,22 @@
+from decimal import Decimal
 import importlib.util
 import threading
 import unittest
 
 FASTAPI_AVAILABLE = all(
     importlib.util.find_spec(pkg) is not None
-    for pkg in ('fastapi', 'psycopg', 'redis')
+    for pkg in ('fastapi', 'psycopg', 'redis', 'websockets')
 )
 
 if FASTAPI_AVAILABLE:
+    from finnet.arbitrage_models import MarketMetadata
+    from finnet.collector import apply_fresh_metadata
+    from finnet.fees import FeeSchedule
     from finnet.web import (
         DashboardBackend,
         _best_ask_sum,
         _combined_cost,
+        _extract_market_url,
         _format_live_market,
         _sort_key,
         create_app,
@@ -139,6 +144,23 @@ class WebTests(unittest.TestCase):
         html = routes['/']()
         self.assertEqual(html.status_code, 200)
         self.assertIn(b'chart-market-select', html.body)
+
+    def test_frozen_metadata_immutable_refresh_and_market_url(self):
+        class _DummyBook:
+            condition_id = 'cond-1'
+
+        class _DummyMonitor:
+            pass
+
+        old_meta = MarketMetadata('cond-1', 'v1', (('Yes', 'y'), ('No', 'n')), True, False, True, True, 100.0, Decimal(1), Decimal('0.01'), Decimal(5))
+        new_meta = MarketMetadata('cond-1', 'v1', (('Yes', 'y'), ('No', 'n')), True, False, True, True, 200.0, Decimal(1), Decimal('0.01'), Decimal(5))
+        fees = FeeSchedule(Decimal(0), 1)
+        mon = _DummyMonitor()
+        mon.markets = ((_DummyBook(), old_meta, fees),)
+        apply_fresh_metadata(mon, [('cond-1', new_meta, fees)])
+        self.assertEqual(mon.markets[0][1].received_at, 200.0)
+        self.assertEqual(_extract_market_url({'events': [{'slug': 'fed-rates-2027'}]}), 'https://polymarket.com/event/fed-rates-2027')
+        self.assertIsNone(_extract_market_url({'slug': 'bad/slug?xss'}))
 
 
 if __name__ == '__main__':
