@@ -1,14 +1,14 @@
-"""Servicio recolector continuo para FinNet (solo lectura pública, sin órdenes)."""
+"""Servicio recolector continuo multimercado para FinNet (solo lectura pública)."""
 import asyncio
-from decimal import Decimal
+from decimal import Decimal, ROUND_CEILING
 import os
 import signal
-from uuid import uuid4
+from urllib.parse import urlencode
 
 import redis
 
-from experiments.arbitrage_integration_check import CountingBook, adapt_market
-from experiments.monitoring_integration_check import discover
+from experiments.arbitrage_integration_check import CountingBook, adapt_market, decimal, fetch
+from experiments.polymarket_probe import GAMMA, market_pair
 from finnet.arbitrage_models import EvaluationConfig
 from finnet.durable_monitoring import DurableMonitor
 from finnet.live_state import LiveState
@@ -17,23 +17,75 @@ from finnet.monitoring import Monitor
 from finnet.persistence import Persistence
 
 
-async def _refresh_metadata(pair, meta, stop_event, interval=30):
+def discover_markets(max_markets=5):
+    query = urlencode({
+        'closed': 'false',
+        'active': 'true',
+        'order': 'volume24hr',
+        'ascending': 'false',
+        'limit': 50,
+    })
+    page, gamma_time = fetch(GAMMA + '?' + query)
+    if not isinstance(page, list):
+        raise ValueError('Gamma no devolvió una lista')
+    selected = []
+    seen = set()
+    for gamma in page:
+        pair = market_pair(gamma) if isinstance(gamma, dict) else None
+        if not pair or pair['version'] != 'v1' or pair['condition_id'] in seen:
+            continue
+        try:
+            clob, ct = fetch('https://clob.polymarket.com/clob-markets/' + pair['condition_id'])
+            yes, yt = fetch('https://clob.polymarket.com/book?' + urlencode({'token_id': pair['assets']['yes']}))
+            no, nt = fetch('https://clob.polymarket.com/book?' + urlencode({'token_id': pair['assets']['no']}))
+            meta, fees, _ = adapt_market(gamma, clob, min(gamma_time, ct, yt, nt), (yes, no))
+            asks = [[decimal(x.get('price')) for x in b.get('asks', []) if isinstance(x, dict)] for b in (yes, no)]
+            if any(not a or any(p is None or p <= 0 for p in a) for a in asks):
+                continue
+            if meta.minimum_order_shares is None or meta.minimum_order_usdc is None:
+                continue
+            best = min(min(a) for a in asks)
+            min_size = max(
+                Decimal(10),
+                meta.minimum_order_shares,
+                (meta.minimum_order_usdc / best).to_integral_value(rounding=ROUND_CEILING),
+            )
+            seen.add(pair['condition_id'])
+            selected.append((gamma, pair, meta, fees, min_size))
+            if len(selected) >= max_markets:
+                break
+        except (ValueError, KeyError, TypeError, OSError):
+            continue
+    if not selected:
+        raise RuntimeError('No se encontraron mercados elegibles')
+    return selected
+
+
+def _refresh_one(gamma, pair, meta):
+    clob, ct = fetch('https://clob.polymarket.com/clob-markets/' + pair['condition_id'])
+    yes, yt = fetch('https://clob.polymarket.com/book?' + urlencode({'token_id': pair['assets']['yes']}))
+    no, nt = fetch('https://clob.polymarket.com/book?' + urlencode({'token_id': pair['assets']['no']}))
+    fresh, _, _ = adapt_market(gamma, clob, min(ct, yt, nt), (yes, no))
+    meta.active = fresh.active
+    meta.closed = fresh.closed
+    meta.accepting_orders = fresh.accepting_orders
+    meta.enable_order_book = fresh.enable_order_book
+    meta.received_at = fresh.received_at
+    meta.minimum_order_usdc = fresh.minimum_order_usdc
+    meta.tick_size = fresh.tick_size
+    meta.minimum_order_shares = fresh.minimum_order_shares
+
+
+async def _refresh_metadata(entries, stop_event, interval=30):
     while not stop_event.is_set():
         await asyncio.sleep(interval)
         if stop_event.is_set():
             break
-        try:
-            fresh, _ = await asyncio.to_thread(adapt_market, pair)
-            meta.active = fresh.active
-            meta.closed = fresh.closed
-            meta.accepting_orders = fresh.accepting_orders
-            meta.enable_order_book = fresh.enable_order_book
-            meta.received_at = fresh.received_at
-            meta.minimum_order_usdc = fresh.minimum_order_usdc
-            meta.tick_size = fresh.tick_size
-            meta.minimum_order_shares = fresh.minimum_order_shares
-        except Exception:
-            pass
+        for gamma, pair, meta in entries:
+            try:
+                await asyncio.to_thread(_refresh_one, gamma, pair, meta)
+            except Exception:
+                pass
 
 
 async def run_collector():
@@ -42,7 +94,8 @@ async def run_collector():
     prefix = os.environ.get('FINNET_REDIS_PREFIX', 'finnet')
     interval = float(os.environ.get('FINNET_MONITOR_INTERVAL', '5'))
     ttl_seconds = float(os.environ.get('FINNET_REDIS_TTL', '30'))
-    config_version = os.environ.get('FINNET_CONFIG_VERSION', 'live-' + str(uuid4())[:8])
+    max_markets = int(os.environ.get('FINNET_MAX_MARKETS', '5'))
+    config_version = os.environ.get('FINNET_CONFIG_VERSION', 'live-v1')
 
     db = Persistence(dsn)
     db.migrate()
@@ -64,11 +117,18 @@ async def run_collector():
 
     try:
         while not stop_event.is_set():
-            pair, meta, fees, _, size, _ = await asyncio.to_thread(discover)
-            book = CountingBook(pair['condition_id'], pair['assets']['yes'], pair['assets']['no'])
+            selected = await asyncio.to_thread(discover_markets, max_markets)
+            size = max(item[4] for item in selected)
+            books = []
+            refresh_entries = []
+            for gamma, pair, meta, fees, _ in selected:
+                book = CountingBook(pair['condition_id'], pair['assets']['yes'], pair['assets']['no'])
+                books.append((book, meta, fees))
+                refresh_entries.append((gamma, pair, meta))
+
             config = EvaluationConfig(5, 5, 5, 1, 60, Decimal(0), None)
             monitor = Monitor(
-                [(book, meta, fees)],
+                books,
                 (size,),
                 config,
                 universe_id='polymarket-live',
@@ -77,23 +137,26 @@ async def run_collector():
                 threshold=Decimal(0),
             )
             collector = DurableMonitor(monitor, db, pending_reconciled=True, live_state=live_state)
-            stream = MarketStream(book, max_attempts=3, on_disconnect=collector.disconnected)
-            stream_task = asyncio.create_task(stream.run())
+            streams = [
+                MarketStream(book, max_attempts=3, on_disconnect=collector.disconnected)
+                for book, _, _ in books
+            ]
+            stream_tasks = [asyncio.create_task(s.run()) for s in streams]
             monitor_task = asyncio.create_task(collector.run())
-            refresh_task = asyncio.create_task(_refresh_metadata(pair, meta, stop_event))
+            refresh_task = asyncio.create_task(_refresh_metadata(refresh_entries, stop_event))
             stop_task = asyncio.create_task(stop_event.wait())
             try:
                 done, _ = await asyncio.wait(
-                    (stream_task, monitor_task, stop_task),
+                    [*stream_tasks, monitor_task, stop_task],
                     return_when=asyncio.FIRST_COMPLETED,
                 )
                 if stop_task in done:
                     break
             finally:
-                for task in (stream_task, monitor_task, refresh_task, stop_task):
+                for task in (*stream_tasks, monitor_task, refresh_task, stop_task):
                     if not task.done():
                         task.cancel()
-                await asyncio.gather(stream_task, monitor_task, refresh_task, stop_task, return_exceptions=True)
+                await asyncio.gather(*stream_tasks, monitor_task, refresh_task, stop_task, return_exceptions=True)
                 if collector.stopped_at:
                     collector.summaries(collector.monitor.start_utc, collector.stopped_at)
             if not stop_event.is_set():

@@ -3,6 +3,8 @@ from decimal import Decimal, InvalidOperation
 import json
 import os
 from pathlib import Path
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
 
 from fastapi import FastAPI
 from fastapi.responses import HTMLResponse
@@ -13,6 +15,7 @@ from finnet.live_state import LiveState, LiveUnavailable
 from finnet.persistence import Persistence
 
 _TEMPLATE = Path(__file__).with_name('templates') / 'dashboard.html'
+_GAMMA_URL = 'https://gamma-api.polymarket.com/markets'
 
 
 def _decimal_or_none(value):
@@ -37,10 +40,11 @@ def _combined_cost(payload):
     return None
 
 
-def _format_live_market(payload):
+def _format_live_market(payload, title=None):
     cost = _combined_cost(payload)
     return {
         'condition_id': payload.get('condition_id'),
+        'market_title': title,
         'size': payload.get('size'),
         'yes_best_ask': payload.get('yes_best_ask'),
         'no_best_ask': payload.get('no_best_ask'),
@@ -48,6 +52,28 @@ def _format_live_market(payload):
         'trading_margin': payload.get('trading_margin'),
         'status': payload.get('status'),
         'reason_code': payload.get('reason_code'),
+        'signal_positive': bool(payload.get('signal_positive')),
+        'evaluated_at': payload.get('evaluated_at'),
+    }
+
+
+def _format_eval_row(payload, title=None):
+    cost = _combined_cost(payload)
+    return {
+        'evaluation_id': payload.get('evaluation_id'),
+        'condition_id': payload.get('condition_id'),
+        'market_title': title,
+        'size': payload.get('size'),
+        'yes_best_ask': payload.get('yes_best_ask'),
+        'no_best_ask': payload.get('no_best_ask'),
+        'combined_cost': str(cost) if cost is not None else None,
+        'yes_cost': payload.get('yes_cost'),
+        'no_cost': payload.get('no_cost'),
+        'gross_margin': payload.get('gross_margin'),
+        'trading_margin': payload.get('trading_margin'),
+        'status': payload.get('status'),
+        'reason_code': payload.get('reason_code'),
+        'is_valid': bool(payload.get('is_valid')),
         'signal_positive': bool(payload.get('signal_positive')),
         'evaluated_at': payload.get('evaluated_at'),
     }
@@ -61,13 +87,34 @@ def _sort_key(item):
 class DashboardBackend:
     """Capa de lectura desacoplada para consultar Redis (vivo) y PostgreSQL (historial)."""
 
-    def __init__(self, database_url=None, redis_url=None, *, redis_prefix='finnet', ttl_seconds=30):
+    def __init__(self, database_url=None, redis_url=None, *, redis_prefix='finnet', ttl_seconds=30, resolve_titles=True):
         self.database_url = database_url or os.environ.get('FINNET_DATABASE_URL') or os.environ.get('FINNET_TEST_DATABASE_URL')
         self.redis_url = redis_url or os.environ.get('FINNET_REDIS_URL') or os.environ.get('FINNET_TEST_REDIS_URL')
         self.redis_prefix = os.environ.get('FINNET_REDIS_PREFIX', redis_prefix)
         self.ttl_seconds = ttl_seconds
+        self.resolve_titles = resolve_titles
         self._db = None
         self._redis = None
+        self._titles = {}
+
+    def _market_title(self, condition_id):
+        if not self.resolve_titles or not condition_id:
+            return None
+        if condition_id in self._titles:
+            return self._titles[condition_id]
+        title = None
+        try:
+            url = _GAMMA_URL + '?' + urlencode({'condition_ids': condition_id})
+            req = Request(url, headers={'User-Agent': 'FinNet/1.0'})
+            with urlopen(req, timeout=1.5) as resp:
+                data = json.loads(resp.read().decode('utf-8'))
+            if isinstance(data, list) and data and isinstance(data[0], dict):
+                title = data[0].get('question') or data[0].get('title')
+        except Exception:
+            return None
+        if title:
+            self._titles[condition_id] = title
+        return title
 
     def _get_db(self):
         if not self.database_url:
@@ -106,7 +153,9 @@ class DashboardBackend:
                         continue
                     doc = json.loads(raw)
                     if doc.get('epoch') == epoch and isinstance(doc.get('data'), dict):
-                        markets.append(_format_live_market(doc['data']))
+                        payload = doc['data']
+                        title = self._market_title(payload.get('condition_id'))
+                        markets.append(_format_live_market(payload, title=title))
             markets.sort(key=_sort_key)
             opportunities_count = None
             error = None
@@ -149,6 +198,11 @@ class DashboardBackend:
                    ORDER BY evaluated_at DESC, evaluation_id DESC LIMIT %s''',
                 (limit,),
             ).fetchall()
+            recent_rows = conn.execute(
+                '''SELECT payload FROM finnet_evaluations
+                   ORDER BY evaluated_at DESC, evaluation_id DESC LIMIT %s''',
+                (limit,),
+            ).fetchall()
             counts = conn.execute(
                 '''SELECT
                      count(*) AS total_evaluations,
@@ -156,21 +210,52 @@ class DashboardBackend:
                      count(*) FILTER (WHERE (payload->>'signal_positive')::boolean IS TRUE) AS positive_evaluations
                    FROM finnet_evaluations'''
             ).fetchone()
+            reason_rows = conn.execute(
+                '''SELECT payload->>'status' AS status,
+                          payload->>'reason_code' AS reason_code,
+                          count(*) AS total
+                   FROM finnet_evaluations
+                   GROUP BY 1, 2
+                   ORDER BY total DESC'''
+            ).fetchall()
             total_episodes = conn.execute('SELECT count(*) FROM finnet_episodes').fetchone()[0]
-            summary_row = conn.execute(
+            summary_rows = conn.execute(
                 '''SELECT payload FROM finnet_summaries
-                   ORDER BY window_end DESC, window_start DESC LIMIT 1'''
-            ).fetchone()
+                   ORDER BY window_end DESC, window_start DESC LIMIT 10'''
+            ).fetchall()
+
+            episodes = []
+            for (ep,) in episodes_rows:
+                item = dict(ep)
+                item['market_title'] = self._market_title(ep.get('condition_id'))
+                episodes.append(item)
+
+            positive_evaluations = [
+                _format_eval_row(row[0], title=self._market_title(row[0].get('condition_id')))
+                for row in positive_rows
+            ]
+            recent_evaluations = [
+                _format_eval_row(row[0], title=self._market_title(row[0].get('condition_id')))
+                for row in recent_rows
+            ]
+            summaries = [row[0] for row in summary_rows]
+            reason_breakdown = [
+                {'status': r[0], 'reason_code': r[1], 'count': int(r[2])}
+                for r in reason_rows
+            ]
             return {
-                'episodes': [row[0] for row in episodes_rows],
-                'positive_evaluations': [row[0] for row in positive_rows],
+                'episodes': episodes,
+                'positive_evaluations': positive_evaluations,
+                'recent_evaluations': recent_evaluations,
+                'reason_breakdown': reason_breakdown,
+                'summaries': summaries,
                 'stats': {
                     'total_episodes': int(total_episodes),
                     'total_evaluations': int(counts[0]),
                     'valid_evaluations': int(counts[1]),
                     'positive_evaluations': int(counts[2]),
                 },
-                'latest_summary': summary_row[0] if summary_row else None,
+                'latest_summary': summaries[0] if summaries else None,
                 'error': None,
             }
         except (psycopg.Error, RuntimeError) as exc:
@@ -178,6 +263,9 @@ class DashboardBackend:
             return {
                 'episodes': [],
                 'positive_evaluations': [],
+                'recent_evaluations': [],
+                'reason_breakdown': [],
+                'summaries': [],
                 'stats': {
                     'total_episodes': 0,
                     'total_evaluations': 0,
