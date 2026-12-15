@@ -1,0 +1,59 @@
+services:
+  postgres:
+    image: postgres:17.11
+    environment:
+      POSTGRES_DB: finnet
+      POSTGRES_USER: finnet
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks: [backend]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U finnet -d finnet"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+
+  redis:
+    image: redis:7.4.12
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  finnet:
+    profiles: [experiment]
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    secrets:
+      - postgres_password
+    environment:
+      FINNET_TEST_DATABASE_URL: "host=postgres port=5432 dbname=finnet user=finnet connect_timeout=5"
+      FINNET_TEST_REDIS_URL: redis://redis:6379/0
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - 'export PGPASSWORD="$$(cat /run/secrets/postgres_password)"; exec python -m experiments.durable_monitoring_check --seconds 20 --interval 5'
+    networks: [backend, egress]
+    stop_grace_period: 30s
+
+secrets:
+  postgres_password:
+    file: ${FINNET_DB_PASSWORD_FILE:?Establezca FINNET_DB_PASSWORD_FILE con la ruta de un archivo privado}
+
+volumes:
+  postgres_data:
+
+networks:
+  backend:
+    internal: true
+  egress:
