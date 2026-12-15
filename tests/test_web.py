@@ -72,6 +72,14 @@ class _FakeBackend:
             'error': None,
         }
 
+    def read_series(self, condition_id=None, limit=300):
+        return {
+            'selected_condition_id': condition_id or 'cond-1',
+            'markets': [{'condition_id': 'cond-1', 'market_title': 'Test Market', 'samples': 25, 'min_cost': '0.9580', 'max_cost': '0.9640', 'range_bps': '60.0'}],
+            'points': [{'condition_id': 'cond-1', 'combined_cost': '0.9600', 'best_ask_sum': '0.9590'}][:limit],
+            'error': None,
+        }
+
 
 @unittest.skipUnless(FASTAPI_AVAILABLE, 'fastapi, psycopg y redis requeridos para pruebas web')
 class WebTests(unittest.TestCase):
@@ -141,6 +149,7 @@ class WebTests(unittest.TestCase):
         self.assertEqual(routes['/health'](), {'status': 'ok'})
         self.assertEqual(routes['/api/live']()['opportunities_count'], 1)
         self.assertEqual(routes['/api/history'](limit=10)['stats']['total_episodes'], 1)
+        self.assertEqual(routes['/api/series'](condition_id='cond-1', limit=50)['markets'][0]['range_bps'], '60.0')
         html = routes['/']()
         self.assertEqual(html.status_code, 200)
         self.assertIn(b'chart-market-select', html.body)

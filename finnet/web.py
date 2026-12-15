@@ -392,6 +392,76 @@ class DashboardBackend:
                 'error': str(exc),
             }
 
+    def read_series(self, condition_id=None, limit=400):
+        try:
+            db = self._get_db()
+            conn = db.connection
+            market_rows = conn.execute(
+                '''SELECT
+                     payload->>'condition_id' AS cid,
+                     count(*) AS samples,
+                     min(((payload->>'yes_cost')::numeric + (payload->>'no_cost')::numeric) / (payload->>'size')::numeric) AS min_vwap,
+                     max(((payload->>'yes_cost')::numeric + (payload->>'no_cost')::numeric) / (payload->>'size')::numeric) AS max_vwap,
+                     max(evaluated_at) AS last_seen
+                   FROM finnet_evaluations
+                   WHERE (payload->>'is_valid')::boolean IS TRUE
+                     AND payload->>'yes_cost' IS NOT NULL
+                     AND payload->>'no_cost' IS NOT NULL
+                   GROUP BY 1'''
+            ).fetchall()
+
+            catalog = []
+            for cid, samples, min_v, max_v, last_seen in market_rows:
+                if not cid or min_v is None or max_v is None:
+                    continue
+                min_d = Decimal(str(min_v)).quantize(Decimal('0.0001'))
+                max_d = Decimal(str(max_v)).quantize(Decimal('0.0001'))
+                range_bps = ((max_d - min_d) * Decimal(10000)).quantize(Decimal('0.1'))
+                info = self._market_info(cid)
+                catalog.append({
+                    'condition_id': cid,
+                    'market_title': info.get('title'),
+                    'samples': int(samples),
+                    'min_cost': str(min_d),
+                    'max_cost': str(max_d),
+                    'range_bps': str(range_bps),
+                    '_sort': (range_bps, int(samples), str(last_seen or '')),
+                })
+
+            catalog.sort(key=lambda x: x['_sort'], reverse=True)
+            for item in catalog:
+                item.pop('_sort', None)
+
+            known_ids = {m['condition_id'] for m in catalog}
+            selected_id = condition_id if condition_id in known_ids else (catalog[0]['condition_id'] if catalog else None)
+            points = []
+            if selected_id:
+                rows = conn.execute(
+                    '''SELECT payload FROM finnet_evaluations
+                       WHERE payload->>'condition_id' = %s
+                         AND (payload->>'is_valid')::boolean IS TRUE
+                       ORDER BY evaluated_at DESC, evaluation_id DESC
+                       LIMIT %s''',
+                    (selected_id, limit),
+                ).fetchall()
+                info = self._market_info(selected_id)
+                points = [_format_eval_row(r[0], info=info) for r in reversed(rows)]
+
+            return {
+                'selected_condition_id': selected_id,
+                'markets': catalog,
+                'points': points,
+                'error': None,
+            }
+        except (psycopg.Error, RuntimeError) as exc:
+            self._reset_db()
+            return {
+                'selected_condition_id': None,
+                'markets': [],
+                'points': [],
+                'error': str(exc),
+            }
+
 
 def create_app(backend=None):
     app = FastAPI(title='FinNet Dashboard', version='1.0.0')
@@ -413,6 +483,11 @@ def create_app(backend=None):
     def api_history(limit: int = 120):
         bounded = max(1, min(limit, 300))
         return service.read_history(limit=bounded)
+
+    @app.get('/api/series')
+    def api_series(condition_id: str | None = None, limit: int = 300):
+        bounded = max(10, min(limit, 800))
+        return service.read_series(condition_id=condition_id, limit=bounded)
 
     return app
 

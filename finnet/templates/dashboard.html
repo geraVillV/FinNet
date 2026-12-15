@@ -446,9 +446,18 @@
     }
     .hidden { display: none; }
 
-    /* SVG Chart */
+    /* SVG Chart & Analytics Grid */
+    .analytics-grid {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 1.15rem;
+      margin-bottom: 1.25rem;
+    }
+    @media (max-width: 1060px) {
+      .analytics-grid { grid-template-columns: 1fr; }
+    }
     .chart-box { padding: 1rem 1.15rem 1.1rem; }
-    .chart-svg { width: 100%; height: 215px; display: block; }
+    .chart-svg { width: 100%; height: 235px; display: block; }
     .chart-legend {
       display: flex;
       justify-content: space-between;
@@ -458,12 +467,27 @@
       margin-top: 0.65rem;
       padding-top: 0.6rem;
       border-top: 1px solid var(--border);
-      font-size: 0.77rem;
+      font-size: 0.76rem;
       color: var(--muted);
     }
-    .legend-items { display: flex; gap: 1.1rem; flex-wrap: wrap; }
+    .legend-items { display: flex; gap: 1rem; flex-wrap: wrap; }
     .legend-item { display: inline-flex; align-items: center; gap: 0.4rem; }
     .legend-swatch { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+    .btn.active-toggle {
+      border-color: var(--cyan);
+      color: var(--cyan);
+      background: rgba(56, 189, 248, 0.12);
+    }
+    .bps-list { padding: 0.75rem 1.1rem 1rem; display: flex; flex-direction: column; gap: 0.68rem; }
+    .bps-item { cursor: pointer; padding: 0.38rem 0.5rem; border-radius: 8px; transition: background 0.14s ease; }
+    .bps-item:hover { background: var(--surface-hover); }
+    .bps-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.6rem; font-size: 0.79rem; margin-bottom: 0.28rem; }
+    .bps-name { font-weight: 600; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 280px; }
+    .bps-total { font-family: var(--mono); font-size: 0.75rem; color: var(--text); white-space: nowrap; }
+    .bps-bar { height: 9px; background: rgba(255,255,255,0.05); border-radius: 999px; overflow: hidden; display: flex; }
+    .seg-ask { background: #38bdf8; height: 100%; }
+    .seg-slip { background: #f59e0b; height: 100%; }
+    .seg-fee { background: #a855f7; height: 100%; }
 
     /* Two-column quality grid */
     .grid-2 {
@@ -598,20 +622,35 @@
         </div>
       </div>
 
-      <div class="panel">
-        <div class="panel-header">
-          <div class="panel-title-group">
-            <h2>Microestructura por mercado: Costo VWAP vs Suma Best Ask y Paridad ($1.0000)</h2>
-            <small>La brecha entre la línea azul (VWAP) y ámbar (Best Ask) refleja el slippage real por consumir profundidad del libro</small>
+      <div class="analytics-grid">
+        <div class="panel" style="margin-bottom:0">
+          <div class="panel-header">
+            <div class="panel-title-group">
+              <h2>Microestructura Temporal: Costo VWAP vs Suma Best Ask</h2>
+              <small>Ordenado por mayor movimiento real observado (Δ bps) · Auto-Zoom resalta variaciones finas del libro</small>
+            </div>
+            <div class="controls">
+              <button class="btn active-toggle" id="zoom-toggle-btn" title="Alternar entre Auto-Zoom de precisión y escala completa con $1.00">🔍 Auto-Zoom</button>
+              <select id="chart-market-select">
+                <option value="">Seleccionando mercado...</option>
+              </select>
+            </div>
           </div>
-          <div class="controls">
-            <select id="chart-market-select">
-              <option value="">Seleccionando mercado...</option>
-            </select>
+          <div class="chart-box" id="cost-chart-box">
+            <div class="notice">Cargando serie histórica...</div>
           </div>
         </div>
-        <div class="chart-box" id="cost-chart-box">
-          <div class="notice">Cargando serie histórica...</div>
+
+        <div class="panel" style="margin-bottom:0">
+          <div class="panel-header">
+            <div class="panel-title-group">
+              <h2>Fricción Real sobre Paridad $1.00 (Puntos Base)</h2>
+              <small>Desglose en vivo por mercado: Spread Best Ask + Slippage + Fees (clic para graficar)</small>
+            </div>
+          </div>
+          <div id="bps-chart-box">
+            <div class="notice">Calculando descomposición en vivo...</div>
+          </div>
         </div>
       </div>
     </section>
@@ -745,11 +784,15 @@
 
   <script>
     let lastHistory = null;
+    let lastSeries = null;
     let lastLiveMarkets = [];
+    let autoZoom = true;
+    let userPickedMarket = '';
     const tabs = document.querySelectorAll('.tab-btn');
     const secLive = document.getElementById('tab-live');
     const secHist = document.getElementById('tab-history');
     const chartSelect = document.getElementById('chart-market-select');
+    const zoomToggleBtn = document.getElementById('zoom-toggle-btn');
     const liveSearch = document.getElementById('live-search');
 
     tabs.forEach(btn => {
@@ -765,7 +808,15 @@
 
     document.getElementById('manual-refresh-btn').addEventListener('click', () => {
       loadLive();
+      loadSeries();
       loadHistory();
+    });
+
+    zoomToggleBtn.addEventListener('click', () => {
+      autoZoom = !autoZoom;
+      zoomToggleBtn.classList.toggle('active-toggle', autoZoom);
+      zoomToggleBtn.textContent = autoZoom ? '🔍 Auto-Zoom' : '📏 Escala $1.00';
+      if (lastSeries) renderSeriesChart(lastSeries);
     });
 
     function escHtml(value) {
@@ -865,96 +916,229 @@
       return `<td class="mono ${cls}">$${escHtml(cost)}<span class="sub-val">${slipLabel}</span></td>`;
     }
 
-    function updateChartMarketOptions(evals) {
-      const byMarket = new Map();
-      for (const e of (evals || [])) {
-        if (!e.condition_id || e.combined_cost === null) continue;
-        if (!byMarket.has(e.condition_id)) {
-          byMarket.set(e.condition_id, {
-            id: e.condition_id,
-            title: e.market_title || shortId(e.condition_id),
-            count: 0,
-          });
-        }
-        byMarket.get(e.condition_id).count += 1;
+    function smoothSvgPath(coords) {
+      if (!coords.length) return '';
+      if (coords.length === 1) return `M ${coords[0][0].toFixed(1)} ${coords[0][1].toFixed(1)}`;
+      let d = `M ${coords[0][0].toFixed(1)} ${coords[0][1].toFixed(1)}`;
+      for (let i = 0; i < coords.length - 1; i++) {
+        const p0 = coords[i];
+        const p1 = coords[i + 1];
+        const midX = ((p0[0] + p1[0]) / 2).toFixed(1);
+        d += ` C ${midX} ${p0[1].toFixed(1)}, ${midX} ${p1[1].toFixed(1)}, ${p1[0].toFixed(1)} ${p1[1].toFixed(1)}`;
       }
-      const options = Array.from(byMarket.values());
-      if (!options.length) return '';
-      const current = chartSelect.value;
-      const selectedId = byMarket.has(current) ? current : options[0].id;
-      chartSelect.innerHTML = options.map(o =>
-        `<option value="${escHtml(o.id)}"${o.id === selectedId ? ' selected' : ''}>${escHtml(o.title)} (${o.count} muestras)</option>`
-      ).join('');
-      return selectedId;
+      return d;
     }
 
-    function renderCostChart(evals) {
+    function shortClock(iso) {
+      if (!iso) return '';
+      const m = String(iso).match(/T(\d{2}:\d{2}:\d{2})/);
+      return m ? m[1] + ' UTC' : '';
+    }
+
+    function renderSeriesChart(seriesData) {
       const box = document.getElementById('cost-chart-box');
-      const selectedId = updateChartMarketOptions(evals);
-      const points = (evals || [])
-        .filter(e => e.condition_id === selectedId && e.combined_cost !== null)
-        .slice(0, 50)
-        .reverse();
-      if (points.length < 2) {
+      const catalog = seriesData.markets || [];
+      if (catalog.length) {
+        const activeId = seriesData.selected_condition_id || catalog[0].condition_id;
+        chartSelect.innerHTML = catalog.map(m => {
+          const title = m.market_title || shortId(m.condition_id);
+          return `<option value="${escHtml(m.condition_id)}"${m.condition_id === activeId ? ' selected' : ''}>${escHtml(title)} (Δ ${escHtml(m.range_bps)} bps · ${m.samples} m.)</option>`;
+        }).join('');
+      }
+
+      const rawPoints = (seriesData.points || []).filter(e => e.combined_cost !== null);
+      if (rawPoints.length < 2) {
         box.innerHTML = '<div class="notice">Recolectando al menos 2 muestras válidas del mercado seleccionado para trazar la curva...</div>';
         return;
       }
+
+      // Conservar cambios de precio y puntos clave para evitar mesetas largas redundantes
+      const points = [];
+      for (let i = 0; i < rawPoints.length; i++) {
+        const cur = rawPoints[i];
+        const prev = rawPoints[i - 1];
+        const next = rawPoints[i + 1];
+        const changed = !prev || !next
+          || cur.combined_cost !== prev.combined_cost
+          || cur.best_ask_sum !== prev.best_ask_sum
+          || cur.combined_cost !== next.combined_cost
+          || cur.best_ask_sum !== next.best_ask_sum
+          || (i % Math.max(1, Math.floor(rawPoints.length / 45)) === 0);
+        if (changed) points.push(cur);
+      }
+
       const vwapVals = points.map(p => Number(p.combined_cost));
       const askVals = points.map(p => Number(p.best_ask_sum ?? p.combined_cost));
-      const allVals = vwapVals.concat(askVals, [1.0]);
-      const minV = Math.min(...allVals) - 0.004;
-      const maxV = Math.max(...allVals) + 0.004;
-      const w = 860, h = 205, padL = 62, padR = 20, padY = 20;
+      const dataVals = vwapVals.concat(askVals);
+      const rawMin = Math.min(...dataVals);
+      const rawMax = Math.max(...dataVals);
+      const spreadRange = rawMax - rawMin;
+      const deltaBps = ((rawMax - rawMin) * 10000).toFixed(1);
+
+      let minV, maxV;
+      if (autoZoom) {
+        const pad = Math.max(spreadRange * 0.22, 0.0006);
+        minV = rawMin - pad;
+        maxV = rawMax + pad;
+      } else {
+        const full = dataVals.concat([1.0]);
+        const fMin = Math.min(...full);
+        const fMax = Math.max(...full);
+        const pad = Math.max((fMax - fMin) * 0.12, 0.002);
+        minV = fMin - pad;
+        maxV = fMax + pad;
+      }
+
+      const w = 840, h = 232, padL = 68, padR = 22, padT = 22, padB = 28;
+      const plotH = h - padT - padB;
       const x = i => padL + (i / (points.length - 1)) * (w - padL - padR);
-      const y = v => h - padY - ((v - minV) / (maxV - minV || 1)) * (h - padY * 2);
+      const y = v => padT + plotH - ((v - minV) / (maxV - minV || 1)) * plotH;
       const midV = (minV + maxV) / 2;
 
       const coordsVwap = points.map((p, i) => [x(i), y(Number(p.combined_cost)), p]);
-      const polyVwap = coordsVwap.map(c => `${c[0].toFixed(1)},${c[1].toFixed(1)}`).join(' ');
-      const areaVwap = `${padL},${h - padY} ${polyVwap} ${x(points.length - 1).toFixed(1)},${h - padY}`;
-      const polyAsk = points.map((p, i) => `${x(i).toFixed(1)},${y(Number(p.best_ask_sum ?? p.combined_cost)).toFixed(1)}`).join(' ');
+      const coordsAsk = points.map((p, i) => [x(i), y(Number(p.best_ask_sum ?? p.combined_cost)), p]);
+      const pathVwap = smoothSvgPath(coordsVwap);
+      const pathAsk = smoothSvgPath(coordsAsk);
+      const areaPath = `${pathVwap} L ${coordsVwap[coordsVwap.length - 1][0].toFixed(1)} ${(padT + plotH).toFixed(1)} L ${padL} ${(padT + plotH).toFixed(1)} Z`;
+
+      let maxIdx = 0, minIdx = 0;
+      for (let i = 1; i < vwapVals.length; i++) {
+        if (vwapVals[i] >= vwapVals[maxIdx]) maxIdx = i;
+        if (vwapVals[i] <= vwapVals[minIdx]) minIdx = i;
+      }
+
+      const parityVisible = 1.0 >= minV && 1.0 <= maxV;
       const yParity = y(1.0);
       const yMid = y(midV);
       const latest = points[points.length - 1];
+      const midPoint = points[Math.floor(points.length / 2)];
+
+      const paritySvg = parityVisible ? `
+        <rect x="${padL}" y="${yParity.toFixed(1)}" width="${w - padL - padR}" height="${Math.max(0, padT + plotH - yParity).toFixed(1)}" fill="rgba(16, 185, 129, 0.06)" />
+        <line x1="${padL}" y1="${yParity.toFixed(1)}" x2="${w - padR}" y2="${yParity.toFixed(1)}" stroke="#10b981" stroke-dasharray="6,4" stroke-width="1.4" />
+        <text x="6" y="${(yParity + 4).toFixed(1)}" fill="#34d399" font-size="10.5" font-family="monospace">$1.0000</text>
+      ` : '';
+
+      const calloutsSvg = spreadRange > 0.00005 ? `
+        <circle cx="${coordsVwap[maxIdx][0].toFixed(1)}" cy="${coordsVwap[maxIdx][1].toFixed(1)}" r="4.2" fill="#f43f5e" stroke="#0d1323" stroke-width="1.5" />
+        <text x="${Math.min(w - 95, Math.max(padL + 4, coordsVwap[maxIdx][0] - 28)).toFixed(1)}" y="${Math.max(13, coordsVwap[maxIdx][1] - 8).toFixed(1)}" fill="#fda4af" font-size="10.5" font-family="monospace">▲ $${vwapVals[maxIdx].toFixed(4)}</text>
+        <circle cx="${coordsVwap[minIdx][0].toFixed(1)}" cy="${coordsVwap[minIdx][1].toFixed(1)}" r="4.2" fill="#10b981" stroke="#0d1323" stroke-width="1.5" />
+        <text x="${Math.min(w - 95, Math.max(padL + 4, coordsVwap[minIdx][0] - 28)).toFixed(1)}" y="${Math.min(padT + plotH - 4, coordsVwap[minIdx][1] + 15).toFixed(1)}" fill="#6ee7b7" font-size="10.5" font-family="monospace">▼ $${vwapVals[minIdx].toFixed(4)}</text>
+      ` : `
+        <text x="${((padL + w - padR) / 2).toFixed(1)}" y="${(yMid - 10).toFixed(1)}" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="monospace">Libro estable en $${vwapVals[0].toFixed(4)} (sin variación en esta ventana)</text>
+      `;
 
       const dots = coordsVwap.map(c =>
-        `<circle cx="${c[0].toFixed(1)}" cy="${c[1].toFixed(1)}" r="2.8" fill="#38bdf8"><title>${fmtTime(c[2].evaluated_at)} · VWAP $${escHtml(c[2].combined_cost)} · Best Ask $${escHtml(c[2].best_ask_sum ?? c[2].combined_cost)}</title></circle>`
+        `<circle cx="${c[0].toFixed(1)}" cy="${c[1].toFixed(1)}" r="2.6" fill="#38bdf8"><title>${fmtTime(c[2].evaluated_at)} · VWAP $${escHtml(c[2].combined_cost)} · Best Ask $${escHtml(c[2].best_ask_sum ?? c[2].combined_cost)}</title></circle>`
       ).join('');
 
       box.innerHTML = `
-        <svg class="chart-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+        <svg class="chart-svg" viewBox="0 0 ${w} ${h}">
           <defs>
             <linearGradient id="vwapGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.26" />
+              <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.28" />
               <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.0" />
             </linearGradient>
           </defs>
-          <rect x="${padL}" y="${yParity.toFixed(1)}" width="${w - padL - padR}" height="${Math.max(0, h - padY - yParity).toFixed(1)}" fill="rgba(16, 185, 129, 0.05)" />
-          <line x1="${padL}" y1="${padY}" x2="${w - padR}" y2="${padY}" stroke="rgba(148,163,184,0.12)" stroke-width="1" />
-          <line x1="${padL}" y1="${yMid.toFixed(1)}" x2="${w - padR}" y2="${yMid.toFixed(1)}" stroke="rgba(148,163,184,0.12)" stroke-width="1" />
-          <line x1="${padL}" y1="${h - padY}" x2="${w - padR}" y2="${h - padY}" stroke="rgba(148,163,184,0.18)" stroke-width="1" />
-          <line x1="${padL}" y1="${yParity.toFixed(1)}" x2="${w - padR}" y2="${yParity.toFixed(1)}" stroke="#10b981" stroke-dasharray="6,4" stroke-width="1.4" />
-          <text x="6" y="${(yParity + 4).toFixed(1)}" fill="#34d399" font-size="11" font-family="monospace">$1.000</text>
-          <text x="6" y="${padY + 4}" fill="#8496b8" font-size="11" font-family="monospace">$${maxV.toFixed(3)}</text>
-          <text x="6" y="${h - padY + 3}" fill="#8496b8" font-size="11" font-family="monospace">$${minV.toFixed(3)}</text>
-          <polygon points="${areaVwap}" fill="url(#vwapGrad)" />
-          <polyline fill="none" stroke="#f59e0b" stroke-dasharray="4,3" stroke-width="1.8" points="${polyAsk}" />
-          <polyline fill="none" stroke="#38bdf8" stroke-width="2.4" points="${polyVwap}" />
+          ${paritySvg}
+          <line x1="${padL}" y1="${padT}" x2="${w - padR}" y2="${padT}" stroke="rgba(148,163,184,0.12)" stroke-width="1" />
+          <line x1="${padL}" y1="${yMid.toFixed(1)}" x2="${w - padR}" y2="${yMid.toFixed(1)}" stroke="rgba(148,163,184,0.12)" stroke-dasharray="3,3" stroke-width="1" />
+          <line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" stroke="rgba(148,163,184,0.22)" stroke-width="1" />
+          <text x="6" y="${padT + 4}" fill="#8496b8" font-size="10.5" font-family="monospace">$${maxV.toFixed(4)}</text>
+          <text x="6" y="${(yMid + 4).toFixed(1)}" fill="#64748b" font-size="10.5" font-family="monospace">$${midV.toFixed(4)}</text>
+          <text x="6" y="${padT + plotH + 3}" fill="#8496b8" font-size="10.5" font-family="monospace">$${minV.toFixed(4)}</text>
+          <text x="${padL}" y="${h - 7}" fill="#64748b" font-size="10" font-family="monospace">${escHtml(shortClock(points[0].evaluated_at))}</text>
+          <text x="${((padL + w - padR) / 2).toFixed(1)}" y="${h - 7}" text-anchor="middle" fill="#64748b" font-size="10" font-family="monospace">${escHtml(shortClock(midPoint.evaluated_at))}</text>
+          <text x="${w - padR}" y="${h - 7}" text-anchor="end" fill="#64748b" font-size="10" font-family="monospace">${escHtml(shortClock(latest.evaluated_at))}</text>
+          <path d="${areaPath}" fill="url(#vwapGrad)" />
+          <path d="${pathAsk}" fill="none" stroke="#f59e0b" stroke-dasharray="5,3" stroke-width="1.8" />
+          <path d="${pathVwap}" fill="none" stroke="#38bdf8" stroke-width="2.5" />
           ${dots}
+          ${calloutsSvg}
         </svg>
         <div class="chart-legend">
           <div class="legend-items">
-            <span class="legend-item"><span class="legend-swatch" style="background:#38bdf8"></span>Costo Lote VWAP ($${escHtml(latest.combined_cost)})</span>
-            <span class="legend-item"><span class="legend-swatch" style="background:#f59e0b"></span>Suma Best Ask ($${escHtml(latest.best_ask_sum ?? latest.combined_cost)})</span>
-            <span class="legend-item"><span class="legend-swatch" style="background:#10b981"></span>Zona de Arbitraje (&lt; $1.0000)</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:#38bdf8"></span>VWAP ($${escHtml(latest.combined_cost)})</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:#f59e0b"></span>Best Ask ($${escHtml(latest.best_ask_sum ?? latest.combined_cost)})</span>
+            <span class="legend-item" style="color:#cbd5e1;font-family:var(--mono)">Rango: Δ ${deltaBps} bps</span>
           </div>
-          <span style="font-family:var(--mono)">Muestras graficadas: ${points.length}</span>
+          <span style="font-family:var(--mono)">${rawPoints.length} muestras en PostgreSQL</span>
         </div>
       `;
     }
 
+    function renderBpsDecomposition(markets) {
+      const box = document.getElementById('bps-chart-box');
+      if (!markets || !markets.length) {
+        box.innerHTML = '<div class="notice">Esperando mercados en vivo...</div>';
+        return;
+      }
+      const items = markets.map(m => {
+        const askBps = Math.max(0, (Number(m.best_ask_sum || 1) - 1) * 10000);
+        const slipBps = Math.max(0, Number(m.slippage || 0) * 10000);
+        const size = Number(m.size || 1) || 1;
+        const feeBps = Math.max(0, (Number(m.total_fee || 0) / size) * 10000);
+        const totalBps = askBps + slipBps + feeBps;
+        return { m, askBps, slipBps, feeBps, totalBps };
+      });
+      const maxBps = Math.max(...items.map(x => x.totalBps), 10);
+
+      const rowsHtml = items.map(({ m, askBps, slipBps, feeBps, totalBps }) => {
+        const wAsk = ((askBps / maxBps) * 100).toFixed(1);
+        const wSlip = ((slipBps / maxBps) * 100).toFixed(1);
+        const wFee = ((feeBps / maxBps) * 100).toFixed(1);
+        const title = m.market_title || shortId(m.condition_id);
+        return `
+          <div class="bps-item" data-cid="${escHtml(m.condition_id)}" title="Clic para ver serie temporal · Ask +${askBps.toFixed(0)} bps · Slippage +${slipBps.toFixed(0)} bps · Fees +${feeBps.toFixed(0)} bps">
+            <div class="bps-head">
+              <span class="bps-name">${escHtml(title)}</span>
+              <span class="bps-total">+${totalBps.toFixed(0)} bps</span>
+            </div>
+            <div class="bps-bar">
+              <div class="seg-ask" style="width:${wAsk}%"></div>
+              <div class="seg-slip" style="width:${wSlip}%"></div>
+              <div class="seg-fee" style="width:${wFee}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      box.innerHTML = `
+        <div class="bps-list">${rowsHtml}</div>
+        <div class="chart-legend" style="padding:0.6rem 1.15rem 0.9rem;margin-top:0">
+          <div class="legend-items">
+            <span class="legend-item"><span class="legend-swatch" style="background:#38bdf8;height:8px;width:8px;border-radius:2px"></span>Spread Ask</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:#f59e0b;height:8px;width:8px;border-radius:2px"></span>Slippage Lote</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:#a855f7;height:8px;width:8px;border-radius:2px"></span>Fees Taker</span>
+          </div>
+          <span style="font-family:var(--mono)">100 bps = $0.01</span>
+        </div>
+      `;
+
+      box.querySelectorAll('.bps-item').forEach(el => {
+        el.addEventListener('click', () => {
+          userPickedMarket = el.dataset.cid || '';
+          loadSeries();
+        });
+      });
+    }
+
+    async function loadSeries() {
+      try {
+        const qs = userPickedMarket ? `?condition_id=${encodeURIComponent(userPickedMarket)}&limit=350` : '?limit=350';
+        const res = await fetch('/api/series' + qs);
+        const data = await res.json();
+        if (data.error) return;
+        lastSeries = data;
+        renderSeriesChart(data);
+      } catch (err) {
+        // Ignorar fallo transitorio de red
+      }
+    }
+
     chartSelect.addEventListener('change', () => {
-      if (lastHistory) renderCostChart(lastHistory.recent_evaluations);
+      userPickedMarket = chartSelect.value;
+      loadSeries();
     });
 
     function renderRecentEvaluations() {
@@ -1077,6 +1261,7 @@
 
         if (!data.markets.length) {
           lastLiveMarkets = [];
+          renderBpsDecomposition([]);
           const msg = isUnavailable
             ? `Infraestructura no disponible (${escHtml(data.error)}).`
             : 'Recibiendo snapshots iniciales desde Polymarket CLOB WebSocket...';
@@ -1086,6 +1271,7 @@
 
         lastLiveMarkets = data.markets;
         renderLiveTable();
+        renderBpsDecomposition(data.markets);
       } catch (err) {
         badge.className = 'badge err';
         badge.innerHTML = '<span class="pulse-dot"></span>Error de red';
@@ -1107,7 +1293,6 @@
           ? (Number(data.latest_summary.coverage) * 100).toFixed(1) + '%'
           : 'Desconocida';
 
-        renderCostChart(data.recent_evaluations);
         renderRecentEvaluations();
 
         const reasonsBox = document.getElementById('reasons-box');
@@ -1166,8 +1351,10 @@
     }
 
     loadLive();
+    loadSeries();
     loadHistory();
     setInterval(loadLive, 3000);
+    setInterval(loadSeries, 6000);
     setInterval(loadHistory, 10000);
   </script>
 </body>
