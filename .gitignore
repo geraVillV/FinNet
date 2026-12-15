@@ -152,6 +152,7 @@ activemq-data/
 # Environments
 .env
 .envrc
+.postgres_password
 .venv
 env/
 venv/

@@ -95,7 +95,7 @@ services:
 
 secrets:
   postgres_password:
-    file: ${FINNET_DB_PASSWORD_FILE:?Establezca FINNET_DB_PASSWORD_FILE con la ruta de un archivo privado}
+    file: ${FINNET_DB_PASSWORD_FILE:-./.postgres_password}
 
 volumes:
   postgres_data:
