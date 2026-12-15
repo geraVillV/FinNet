@@ -1,6 +1,6 @@
 # Persistencia PostgreSQL
 
-La capa `finnet.persistence` almacena instantáneas del contrato candidato 1.0. El monitor todavía no la invoca automáticamente. Instalar `python -m pip install -r requirements-persistence.txt` y proporcionar un DSN mediante la configuración del proceso, sin guardarlo en el repositorio.
+La capa `finnet.persistence` almacena instantáneas del contrato candidato 1.0. La integración opcional con monitoreo se describe en `docs/monitoring-persistence.md`. Instalar `python -m pip install -r requirements-persistence.txt` y proporcionar un DSN mediante la configuración del proceso, sin guardarlo en el repositorio.
 
 ## Uso y recuperación
 
