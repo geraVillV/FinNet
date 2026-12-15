@@ -2,10 +2,13 @@
 !finnet/
 !finnet/*.py
 !finnet/*.sql
+!finnet/templates/
+!finnet/templates/*.html
 !experiments/
 !experiments/*.py
 !experiments/requirements.txt
 !requirements-persistence.txt
 !requirements-redis.txt
+!requirements-web.txt
 **/__pycache__/
 **/*.pyc

@@ -43,11 +43,19 @@ El diagrama muestra los componentes implementados y su flujo de datos, no un ser
 
 ## Tecnologías
 
-Python, APIs públicas Gamma y CLOB de Polymarket, WebSocket, PostgreSQL 17, Redis 7, Docker y Docker Compose. Los cálculos monetarios utilizan `Decimal` de Python; PostgreSQL almacena el historial durable y Redis conserva estado temporal reconstruible.
+Python, FastAPI, Uvicorn, APIs públicas Gamma y CLOB de Polymarket, WebSocket, PostgreSQL 17, Redis 7, Docker y Docker Compose. Los cálculos monetarios utilizan `Decimal` de Python; PostgreSQL almacena el historial durable y Redis conserva estado temporal reconstruible.
+
+## Servicios en Docker Compose
+
+- `postgres`: PostgreSQL 17 para historial durable de evaluaciones, episodios y resúmenes.
+- `redis`: Redis 7 para proyección temporal del estado en vivo.
+- `collector`: servicio continuo en Python que descubre mercados binarios, escucha libros por WebSocket, evalúa señales y persiste en PostgreSQL/Redis.
+- `web`: dashboard web en FastAPI (`http://localhost:8000`) con vista **Monitor en vivo** (Redis) e **Historial** (PostgreSQL).
+- `finnet` (perfil `experiment`): ejecución acotada de ~20 segundos para pruebas rápidas.
 
 ## Primeros pasos
 
-Requisitos: Docker Engine, Docker Compose, OpenSSL y acceso a internet. El perfil de Compose incluido ejecuta un **experimento acotado**, no el futuro monitor continuo. No requiere credenciales de trading.
+Requisitos: Docker Engine, Docker Compose, OpenSSL y acceso a internet. No requiere credenciales de trading.
 
 1. Crear fuera del repositorio un archivo privado con una contraseña PostgreSQL generada localmente y legible únicamente por su propietario. No reutilizar la contraseña de otro servicio. Por ejemplo, en un sistema Unix:
 
@@ -65,7 +73,15 @@ Requisitos: Docker Engine, Docker Compose, OpenSSL y acceso a internet. El perfi
    cp .env.example .env
    ```
 
-3. Iniciar la infraestructura y ejecutar el experimento observacional:
+3. Iniciar el stack completo (PostgreSQL, Redis, recolector y dashboard web):
+
+   ```sh
+   docker compose up --build
+   ```
+
+   Una vez arriba, abrir el dashboard en `http://localhost:8000`.
+
+   Si solo se desea correr el experimento acotado de 20 segundos:
 
    ```sh
    docker compose up -d --wait postgres redis
@@ -76,8 +92,8 @@ Requisitos: Docker Engine, Docker Compose, OpenSSL y acceso a internet. El perfi
 
    ```sh
    docker compose ps
-   docker compose logs postgres redis
-   docker compose stop
+   docker compose logs -f collector web
+   docker compose down
    ```
 
 El experimento inicializa el esquema PostgreSQL, observa un mercado público durante aproximadamente 20 segundos y termina. Requiere acceso a las APIs y un mercado elegible; no encontrarlo no demuestra por sí solo una falla de infraestructura. Los datos PostgreSQL permanecen en un volumen de Docker después de detener los servicios. Consulta la [guía de Docker](docs/docker.md) para el manejo de secretos, reinicio y limitaciones de almacenamiento.

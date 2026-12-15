@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FinNet · Monitor de Arbitraje Polymarket</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #131a2e;
+      --panel-alt: #19223b;
+      --border: #273356;
+      --text: #e6ecff;
+      --muted: #93a4cc;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --blue: #3b82f6;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+      padding: 1rem 1.5rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      letter-spacing: 0.02em;
+    }
+    .brand p {
+      margin: 0.2rem 0 0;
+      color: var(--muted);
+      font-size: 0.85rem;
+    }
+    .status-bar {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.3rem 0.7rem;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--panel-alt);
+    }
+    .badge.live { color: var(--green); border-color: rgba(34, 197, 94, 0.4); }
+    .badge.warn { color: var(--amber); border-color: rgba(245, 158, 11, 0.4); }
+    .badge.err { color: var(--red); border-color: rgba(239, 68, 68, 0.4); }
+    .badge.info { color: var(--blue); border-color: rgba(59, 130, 246, 0.4); }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+    main {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 1.25rem 1.5rem 2.5rem;
+    }
+    .tabs {
+      display: flex;
+      gap: 0.5rem;
+      margin-bottom: 1.25rem;
+    }
+    .tab-btn {
+      background: var(--panel);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 0.55rem 1rem;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.9rem;
+    }
+    .tab-btn.active {
+      background: var(--blue);
+      color: #fff;
+      border-color: var(--blue);
+    }
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 0.9rem;
+      margin-bottom: 1.25rem;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.9rem 1rem;
+    }
+    .card .label {
+      color: var(--muted);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .card .value {
+      font-size: 1.35rem;
+      font-weight: 700;
+      margin-top: 0.25rem;
+      font-family: var(--mono);
+    }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      margin-bottom: 1.25rem;
+    }
+    .panel-header {
+      padding: 0.85rem 1rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+    }
+    .panel-header h2 {
+      margin: 0;
+      font-size: 1rem;
+    }
+    .panel-header small {
+      color: var(--muted);
+    }
+    .table-wrap {
+      overflow-x: auto;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.86rem;
+    }
+    th, td {
+      padding: 0.65rem 0.85rem;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      background: var(--panel-alt);
+      font-size: 0.78rem;
+      text-transform: uppercase;
+    }
+    td.mono { font-family: var(--mono); }
+    tr.positive { background: rgba(34, 197, 94, 0.08); }
+    .notice {
+      padding: 1.25rem;
+      color: var(--muted);
+      text-align: center;
+      font-size: 0.9rem;
+    }
+    .hidden { display: none; }
+    .pos { color: var(--green); font-weight: 600; }
+    .neg { color: var(--muted); }
+    .pill {
+      display: inline-block;
+      padding: 0.15rem 0.5rem;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      background: var(--panel-alt);
+      border: 1px solid var(--border);
+    }
+    .pill.ok { color: var(--green); border-color: rgba(34, 197, 94, 0.4); }
+    .pill.warn { color: var(--amber); border-color: rgba(245, 158, 11, 0.4); }
+    .pill.bad { color: var(--red); border-color: rgba(239, 68, 68, 0.4); }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <h1>FinNet · Monitor Observacional Polymarket</h1>
+      <p>Lectura en vivo desde Redis y registro histórico en PostgreSQL (sin ejecución de órdenes)</p>
+    </div>
+    <div class="status-bar">
+      <span id="health-badge" class="badge warn"><span class="dot"></span>Cargando estado...</span>
+      <span id="refresh-info" class="badge info">Actualización: cada 3 s</span>
+    </div>
+  </header>
+
+  <main>
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="live">Monitor en vivo (Redis)</button>
+      <button class="tab-btn" data-tab="history">Historial (PostgreSQL)</button>
+    </div>
+
+    <section id="tab-live">
+      <div class="cards">
+        <div class="card">
+          <div class="label">Estado Redis</div>
+          <div class="value" id="live-status">—</div>
+        </div>
+        <div class="card">
+          <div class="label">Mercados en caché</div>
+          <div class="value" id="live-count">—</div>
+        </div>
+        <div class="card">
+          <div class="label">Oportunidades activas</div>
+          <div class="value" id="live-opps">—</div>
+        </div>
+        <div class="card">
+          <div class="label">Menor costo combinado</div>
+          <div class="value" id="live-best-cost">—</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Mercados monitoreados (ordenados por menor costo YES + NO)</h2>
+          <small id="live-updated">—</small>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Mercado (condition_id)</th>
+                <th>Tamaño</th>
+                <th>Best Ask YES</th>
+                <th>Best Ask NO</th>
+                <th>Costo YES + NO</th>
+                <th>Margen tras fees</th>
+                <th>Estado</th>
+                <th>Motivo</th>
+                <th>Evaluado (UTC)</th>
+              </tr>
+            </thead>
+            <tbody id="live-tbody">
+              <tr><td colspan="9" class="notice">Consultando Redis...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-history" class="hidden">
+      <div class="cards">
+        <div class="card">
+          <div class="label">Episodios registrados</div>
+          <div class="value" id="hist-episodes">—</div>
+        </div>
+        <div class="card">
+          <div class="label">Evaluaciones positivas</div>
+          <div class="value" id="hist-positives">—</div>
+        </div>
+        <div class="card">
+          <div class="label">Evaluaciones válidas / totales</div>
+          <div class="value" id="hist-evals">—</div>
+        </div>
+        <div class="card">
+          <div class="label">Última cobertura</div>
+          <div class="value" id="hist-coverage">—</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Episodios de arbitraje detectados (PostgreSQL)</h2>
+          <small>Ordenados del más reciente al más antiguo</small>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Inicio (UTC)</th>
+                <th>Mercado (condition_id)</th>
+                <th>Tamaño</th>
+                <th>Estado</th>
+                <th>Margen inicial</th>
+                <th>Último margen</th>
+                <th>Margen máx.</th>
+                <th>Cierre</th>
+              </tr>
+            </thead>
+            <tbody id="episodes-tbody">
+              <tr><td colspan="8" class="notice">Consultando PostgreSQL...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Evaluaciones positivas recientes (PostgreSQL)</h2>
+          <small>Observaciones válidas con signal_positive = true</small>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Fecha (UTC)</th>
+                <th>Mercado (condition_id)</th>
+                <th>Tamaño</th>
+                <th>Costo YES</th>
+                <th>Costo NO</th>
+                <th>Margen bruto</th>
+                <th>Margen tras fees</th>
+                <th>Estado</th>
+              </tr>
+            </thead>
+            <tbody id="positives-tbody">
+              <tr><td colspan="8" class="notice">Consultando PostgreSQL...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const tabs = document.querySelectorAll('.tab-btn');
+    const secLive = document.getElementById('tab-live');
+    const secHist = document.getElementById('tab-history');
+
+    tabs.forEach(btn => {
+      btn.addEventListener('click', () => {
+        tabs.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const isLive = btn.dataset.tab === 'live';
+        secLive.classList.toggle('hidden', !isLive);
+        secHist.classList.toggle('hidden', isLive);
+        if (!isLive) loadHistory();
+      });
+    });
+
+    function shortId(id) {
+      if (!id) return '—';
+      return id.length > 18 ? id.slice(0, 10) + '…' + id.slice(-6) : id;
+    }
+
+    function fmtNum(val) {
+      if (val === null || val === undefined) return '—';
+      return String(val);
+    }
+
+    function fmtTime(iso) {
+      if (!iso) return '—';
+      return iso.replace('T', ' ').replace('Z', ' UTC');
+    }
+
+    function statusPill(status, positive) {
+      if (positive) return `<span class="pill ok">${status}</span>`;
+      if (status === 'NO_OPPORTUNITY') return `<span class="pill">${status}</span>`;
+      return `<span class="pill warn">${status || 'DESCONOCIDO'}</span>`;
+    }
+
+    async function loadLive() {
+      const badge = document.getElementById('health-badge');
+      const tbody = document.getElementById('live-tbody');
+      try {
+        const res = await fetch('/api/live');
+        const data = await res.json();
+
+        const healthStatus = data.health_status || 'UNKNOWN';
+        document.getElementById('live-status').textContent = healthStatus;
+        document.getElementById('live-count').textContent = String(data.markets.length);
+        document.getElementById('live-opps').textContent = data.opportunities_count !== null ? String(data.opportunities_count) : 'Desconocido';
+        document.getElementById('live-best-cost').textContent = data.best_combined_cost || '—';
+        document.getElementById('live-updated').textContent = 'Actualizado: ' + new Date().toLocaleTimeString();
+
+        badge.className = 'badge ' + (healthStatus === 'LIVE' ? 'live' : (data.error ? 'err' : 'warn'));
+        badge.innerHTML = `<span class="dot"></span>${healthStatus}${data.error ? ' · ' + data.error : ''}`;
+
+        if (!data.markets.length) {
+          const msg = data.error
+            ? `Estado en vivo no disponible (${data.error}).`
+            : 'Sin evaluaciones vigentes en Redis todavía.';
+          tbody.innerHTML = `<tr><td colspan="9" class="notice">${msg}</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = data.markets.map(m => `
+          <tr class="${m.signal_positive ? 'positive' : ''}">
+            <td class="mono" title="${m.condition_id}">${shortId(m.condition_id)}</td>
+            <td class="mono">${fmtNum(m.size)}</td>
+            <td class="mono">${fmtNum(m.yes_best_ask)}</td>
+            <td class="mono">${fmtNum(m.no_best_ask)}</td>
+            <td class="mono">${fmtNum(m.combined_cost)}</td>
+            <td class="mono ${m.signal_positive ? 'pos' : 'neg'}">${fmtNum(m.trading_margin)}</td>
+            <td>${statusPill(m.status, m.signal_positive)}</td>
+            <td class="mono">${m.reason_code || '—'}</td>
+            <td class="mono">${fmtTime(m.evaluated_at)}</td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        badge.className = 'badge err';
+        badge.innerHTML = '<span class="dot"></span>Error de conexión';
+        tbody.innerHTML = `<tr><td colspan="9" class="notice">No se pudo consultar /api/live.</td></tr>`;
+      }
+    }
+
+    async function loadHistory() {
+      const epBody = document.getElementById('episodes-tbody');
+      const posBody = document.getElementById('positives-tbody');
+      try {
+        const res = await fetch('/api/history');
+        const data = await res.json();
+
+        if (data.error) {
+          epBody.innerHTML = `<tr><td colspan="8" class="notice">${data.error}</td></tr>`;
+          posBody.innerHTML = `<tr><td colspan="8" class="notice">${data.error}</td></tr>`;
+          return;
+        }
+
+        document.getElementById('hist-episodes').textContent = String(data.stats.total_episodes);
+        document.getElementById('hist-positives').textContent = String(data.stats.positive_evaluations);
+        document.getElementById('hist-evals').textContent = `${data.stats.valid_evaluations} / ${data.stats.total_evaluations}`;
+        document.getElementById('hist-coverage').textContent = data.latest_summary && data.latest_summary.coverage !== null
+          ? (Number(data.latest_summary.coverage) * 100).toFixed(1) + '%'
+          : 'Desconocida';
+
+        if (!data.episodes.length) {
+          epBody.innerHTML = '<tr><td colspan="8" class="notice">Aún no hay episodios registrados en PostgreSQL.</td></tr>';
+        } else {
+          epBody.innerHTML = data.episodes.map(ep => `
+            <tr>
+              <td class="mono">${fmtTime(ep.started_at)}</td>
+              <td class="mono" title="${ep.condition_id}">${shortId(ep.condition_id)}</td>
+              <td class="mono">${fmtNum(ep.size)}</td>
+              <td><span class="pill ${ep.status === 'ACTIVE' ? 'ok' : ''}">${ep.status}</span></td>
+              <td class="mono pos">${fmtNum(ep.initial_trading_margin)}</td>
+              <td class="mono">${fmtNum(ep.last_trading_margin)}</td>
+              <td class="mono pos">${fmtNum(ep.max_trading_margin)}</td>
+              <td class="mono">${ep.end_reason || '—'}</td>
+            </tr>
+          `).join('');
+        }
+
+        if (!data.positive_evaluations.length) {
+          posBody.innerHTML = '<tr><td colspan="8" class="notice">Aún no hay evaluaciones positivas registradas.</td></tr>';
+        } else {
+          posBody.innerHTML = data.positive_evaluations.map(ev => `
+            <tr>
+              <td class="mono">${fmtTime(ev.evaluated_at)}</td>
+              <td class="mono" title="${ev.condition_id}">${shortId(ev.condition_id)}</td>
+              <td class="mono">${fmtNum(ev.size)}</td>
+              <td class="mono">${fmtNum(ev.yes_cost)}</td>
+              <td class="mono">${fmtNum(ev.no_cost)}</td>
+              <td class="mono">${fmtNum(ev.gross_margin)}</td>
+              <td class="mono pos">${fmtNum(ev.trading_margin)}</td>
+              <td>${statusPill(ev.status, true)}</td>
+            </tr>
+          `).join('');
+        }
+      } catch (err) {
+        epBody.innerHTML = '<tr><td colspan="8" class="notice">No se pudo consultar /api/history.</td></tr>';
+        posBody.innerHTML = '<tr><td colspan="8" class="notice">No se pudo consultar /api/history.</td></tr>';
+      }
+    }
+
+    loadLive();
+    loadHistory();
+    setInterval(loadLive, 3000);
+  </script>
+</body>
+</html>

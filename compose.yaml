@@ -9,7 +9,7 @@ services:
       - postgres_password
     volumes:
       - postgres_data:/var/lib/postgresql/data
-    networks: [backend]
+    networks: [backend, frontend]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U finnet -d finnet"]
       interval: 5s
@@ -20,7 +20,7 @@ services:
   redis:
     image: redis:7.4.12
     command: ["redis-server", "--save", "", "--appendonly", "no"]
-    networks: [backend]
+    networks: [backend, frontend]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -46,6 +46,53 @@ services:
     networks: [backend, egress]
     stop_grace_period: 30s
 
+  collector:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    secrets:
+      - postgres_password
+    environment:
+      FINNET_DATABASE_URL: "host=postgres port=5432 dbname=finnet user=finnet connect_timeout=5"
+      FINNET_REDIS_URL: redis://redis:6379/0
+      FINNET_REDIS_PREFIX: finnet
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - 'export PGPASSWORD="$$(cat /run/secrets/postgres_password)"; exec python -m finnet.collector'
+    networks: [backend, egress]
+    stop_grace_period: 30s
+    restart: unless-stopped
+
+  web:
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    secrets:
+      - postgres_password
+    environment:
+      FINNET_DATABASE_URL: "host=postgres port=5432 dbname=finnet user=finnet connect_timeout=5"
+      FINNET_REDIS_URL: redis://redis:6379/0
+      FINNET_REDIS_PREFIX: finnet
+    ports:
+      - "8000:8000"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - 'export PGPASSWORD="$$(cat /run/secrets/postgres_password)"; exec uvicorn finnet.web:app --host 0.0.0.0 --port 8000'
+    networks: [backend, frontend]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 5s
+    restart: unless-stopped
+
 secrets:
   postgres_password:
     file: ${FINNET_DB_PASSWORD_FILE:?Establezca FINNET_DB_PASSWORD_FILE con la ruta de un archivo privado}
@@ -57,3 +104,4 @@ networks:
   backend:
     internal: true
   egress:
+  frontend:
