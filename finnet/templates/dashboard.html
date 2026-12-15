@@ -1,0 +1,1361 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FinNet · Observatorio de Arbitraje en Polymarket</title>
+  <style>
+    :root {
+      --bg-base: #060913;
+      --bg-glow: radial-gradient(1100px 420px at 15% -10%, rgba(56, 189, 248, 0.11), transparent 60%),
+                 radial-gradient(900px 380px at 88% -15%, rgba(16, 185, 129, 0.09), transparent 60%);
+      --surface: #0d1323;
+      --surface-2: #121a2f;
+      --surface-hover: #16203a;
+      --border: rgba(148, 163, 184, 0.14);
+      --border-strong: rgba(148, 163, 184, 0.24);
+      --text: #f1f5f9;
+      --text-dim: #cbd5e1;
+      --muted: #8496b8;
+      --cyan: #38bdf8;
+      --blue: #3b82f6;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --rose: #f43f5e;
+      --indigo: #818cf8;
+      --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+      --shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.65);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; }
+    body {
+      font-family: var(--sans);
+      background-color: var(--bg-base);
+      background-image: var(--bg-glow);
+      background-attachment: fixed;
+      color: var(--text);
+      line-height: 1.45;
+      font-variant-numeric: tabular-nums;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Top Header */
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      background: rgba(9, 14, 26, 0.84);
+      border-bottom: 1px solid var(--border);
+      padding: 0.85rem 1.75rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.85rem;
+    }
+    .logo-mark {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.18), rgba(16, 185, 129, 0.18));
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      display: grid;
+      place-items: center;
+      box-shadow: 0 0 20px rgba(56, 189, 248, 0.14);
+      flex-shrink: 0;
+    }
+    .brand-title {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      flex-wrap: wrap;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .tag-mode {
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      padding: 0.15rem 0.5rem;
+      border-radius: 5px;
+      color: var(--cyan);
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+    }
+    .brand p {
+      margin: 0.15rem 0 0;
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+
+    .status-bar {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+    }
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.34rem 0.75rem;
+      border-radius: 999px;
+      font-size: 0.77rem;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text-dim);
+    }
+    .badge.live {
+      color: #34d399;
+      background: rgba(16, 185, 129, 0.1);
+      border-color: rgba(16, 185, 129, 0.35);
+    }
+    .badge.warn {
+      color: #fbbf24;
+      background: rgba(245, 158, 11, 0.1);
+      border-color: rgba(245, 158, 11, 0.35);
+    }
+    .badge.err {
+      color: #fb7185;
+      background: rgba(244, 63, 94, 0.12);
+      border-color: rgba(244, 63, 94, 0.38);
+    }
+    .badge.info {
+      color: #7dd3fc;
+      background: rgba(56, 189, 248, 0.09);
+      border-color: rgba(56, 189, 248, 0.28);
+    }
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+      box-shadow: 0 0 0 0 currentColor;
+      animation: pulse 2.2s infinite;
+    }
+    @keyframes pulse {
+      0% { opacity: 1; transform: scale(0.95); }
+      50% { opacity: 0.55; transform: scale(1.12); }
+      100% { opacity: 1; transform: scale(0.95); }
+    }
+
+    /* Container & Pipeline Strip */
+    main {
+      max-width: 1360px;
+      margin: 0 auto;
+      padding: 1.2rem 1.75rem 3rem;
+    }
+
+    .pipeline-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 0.65rem;
+      padding: 0.65rem 1rem;
+      margin-bottom: 1.15rem;
+      border-radius: 10px;
+      background: linear-gradient(90deg, rgba(18, 26, 47, 0.85), rgba(13, 19, 35, 0.9));
+      border: 1px solid var(--border);
+      font-size: 0.77rem;
+      color: var(--muted);
+    }
+    .pipe-steps {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+    }
+    .pipe-node {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+      padding: 0.2rem 0.55rem;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border);
+      color: var(--text-dim);
+      font-family: var(--mono);
+      font-size: 0.73rem;
+    }
+    .pipe-arrow { color: var(--cyan); font-weight: 700; }
+
+    /* Navigation Tabs */
+    .nav-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-bottom: 1.15rem;
+    }
+    .tabs {
+      display: inline-flex;
+      padding: 0.25rem;
+      border-radius: 10px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      gap: 0.25rem;
+    }
+    .tab-btn {
+      background: transparent;
+      color: var(--muted);
+      border: none;
+      padding: 0.5rem 1rem;
+      border-radius: 7px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 0.86rem;
+      transition: all 0.16s ease;
+    }
+    .tab-btn:hover { color: var(--text); }
+    .tab-btn.active {
+      background: linear-gradient(135deg, #2563eb, #0284c7);
+      color: #fff;
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
+    }
+
+    /* KPI Cards */
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(225px, 1fr));
+      gap: 0.95rem;
+      margin-bottom: 1.25rem;
+    }
+    .card {
+      position: relative;
+      background: linear-gradient(180deg, var(--surface-2) 0%, var(--surface) 100%);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1rem 1.1rem;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .card::before {
+      content: "";
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 2px;
+      background: linear-gradient(90deg, var(--cyan), transparent);
+      opacity: 0.75;
+    }
+    .card.accent-emerald::before { background: linear-gradient(90deg, var(--emerald), transparent); }
+    .card.accent-amber::before { background: linear-gradient(90deg, var(--amber), transparent); }
+    .card.accent-indigo::before { background: linear-gradient(90deg, var(--indigo), transparent); }
+
+    .card .label {
+      color: var(--muted);
+      font-size: 0.73rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+    .card .value {
+      font-size: 1.45rem;
+      font-weight: 700;
+      margin-top: 0.3rem;
+      font-family: var(--mono);
+      letter-spacing: -0.02em;
+    }
+    .card .hint {
+      color: var(--muted);
+      font-size: 0.74rem;
+      margin-top: 0.25rem;
+      font-family: var(--mono);
+    }
+
+    /* Panels & Tables */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: hidden;
+      margin-bottom: 1.25rem;
+      box-shadow: var(--shadow);
+    }
+    .panel-header {
+      padding: 0.9rem 1.15rem;
+      border-bottom: 1px solid var(--border);
+      background: rgba(18, 26, 47, 0.55);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.6rem;
+    }
+    .panel-title-group h2 {
+      margin: 0;
+      font-size: 0.96rem;
+      font-weight: 650;
+      letter-spacing: -0.01em;
+    }
+    .panel-title-group small, .panel-header small {
+      color: var(--muted);
+      font-size: 0.77rem;
+    }
+
+    .controls { display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap; }
+    select, .btn, .search-input {
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border-strong);
+      border-radius: 7px;
+      padding: 0.38rem 0.7rem;
+      font-size: 0.8rem;
+      font-weight: 500;
+      max-width: 360px;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    select, .btn { cursor: pointer; }
+    .search-input { min-width: 210px; outline: none; }
+    .search-input:focus, select:hover, .btn:hover {
+      border-color: var(--cyan);
+      background: var(--surface-hover);
+    }
+    .ext-link {
+      color: var(--cyan);
+      text-decoration: none;
+      font-size: 0.72rem;
+      font-family: var(--mono);
+      margin-left: 0.35rem;
+      opacity: 0.85;
+    }
+    .ext-link:hover { opacity: 1; text-decoration: underline; }
+
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.83rem; }
+    th, td {
+      padding: 0.72rem 0.85rem;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+      vertical-align: middle;
+    }
+    th {
+      color: var(--muted);
+      font-weight: 600;
+      background: rgba(18, 26, 47, 0.85);
+      font-size: 0.71rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    tbody tr { transition: background 0.12s ease; }
+    tbody tr:hover { background: var(--surface-hover); }
+    tbody tr:last-child td { border-bottom: none; }
+    td.mono { font-family: var(--mono); }
+    td.market-cell { white-space: normal; min-width: 265px; max-width: 360px; }
+
+    .market-title {
+      font-weight: 600;
+      font-size: 0.86rem;
+      color: var(--text);
+      display: block;
+      line-height: 1.32;
+    }
+    .market-sub {
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      display: block;
+      margin-top: 0.18rem;
+    }
+
+    /* Visual YES / NO Probability Split Bar */
+    .prob-bar-wrap {
+      margin-top: 0.38rem;
+      display: flex;
+      align-items: center;
+      gap: 0.45rem;
+    }
+    .prob-track {
+      flex: 1;
+      height: 5px;
+      background: rgba(255, 255, 255, 0.07);
+      border-radius: 999px;
+      overflow: hidden;
+      display: flex;
+    }
+    .prob-yes { background: linear-gradient(90deg, #10b981, #34d399); height: 100%; }
+    .prob-no { background: linear-gradient(90deg, #6366f1, #f43f5e); height: 100%; }
+    .prob-label {
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .price-yes { color: #34d399; font-weight: 600; }
+    .price-no { color: #a5b4fc; font-weight: 600; }
+    .sub-val {
+      color: var(--muted);
+      font-size: 0.72rem;
+      display: block;
+      font-family: var(--mono);
+      margin-top: 0.1rem;
+    }
+
+    tr.positive { background: rgba(16, 185, 129, 0.09); }
+    tr.positive:hover { background: rgba(16, 185, 129, 0.14); }
+    .pos { color: #34d399; font-weight: 700; }
+    .neg { color: var(--muted); }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      padding: 0.18rem 0.55rem;
+      border-radius: 6px;
+      font-size: 0.71rem;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      font-family: var(--mono);
+      background: rgba(148, 163, 184, 0.1);
+      color: var(--text-dim);
+      border: 1px solid var(--border);
+    }
+    .pill.ok {
+      color: #34d399;
+      background: rgba(16, 185, 129, 0.13);
+      border-color: rgba(16, 185, 129, 0.38);
+    }
+    .pill.warn {
+      color: #fbbf24;
+      background: rgba(245, 158, 11, 0.12);
+      border-color: rgba(245, 158, 11, 0.35);
+    }
+
+    .notice {
+      padding: 1.6rem 1rem;
+      color: var(--muted);
+      text-align: center;
+      font-size: 0.88rem;
+    }
+    .hidden { display: none; }
+
+    /* SVG Chart & Analytics Grid */
+    .analytics-grid {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 1.15rem;
+      margin-bottom: 1.25rem;
+    }
+    @media (max-width: 1060px) {
+      .analytics-grid { grid-template-columns: 1fr; }
+    }
+    .chart-box { padding: 1rem 1.15rem 1.1rem; }
+    .chart-svg { width: 100%; height: 235px; display: block; }
+    .chart-legend {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.8rem;
+      margin-top: 0.65rem;
+      padding-top: 0.6rem;
+      border-top: 1px solid var(--border);
+      font-size: 0.76rem;
+      color: var(--muted);
+    }
+    .legend-items { display: flex; gap: 1rem; flex-wrap: wrap; }
+    .legend-item { display: inline-flex; align-items: center; gap: 0.4rem; }
+    .legend-swatch { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
+    .btn.active-toggle {
+      border-color: var(--cyan);
+      color: var(--cyan);
+      background: rgba(56, 189, 248, 0.12);
+    }
+    .bps-list { padding: 0.75rem 1.1rem 1rem; display: flex; flex-direction: column; gap: 0.68rem; }
+    .bps-item { cursor: pointer; padding: 0.38rem 0.5rem; border-radius: 8px; transition: background 0.14s ease; }
+    .bps-item:hover { background: var(--surface-hover); }
+    .bps-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.6rem; font-size: 0.79rem; margin-bottom: 0.28rem; }
+    .bps-name { font-weight: 600; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 280px; }
+    .bps-total { font-family: var(--mono); font-size: 0.75rem; color: var(--text); white-space: nowrap; }
+    .bps-bar { height: 9px; background: rgba(255,255,255,0.05); border-radius: 999px; overflow: hidden; display: flex; }
+    .seg-ask { background: #38bdf8; height: 100%; }
+    .seg-slip { background: #f59e0b; height: 100%; }
+    .seg-fee { background: #a855f7; height: 100%; }
+
+    /* Two-column quality grid */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      gap: 1.1rem;
+      margin-bottom: 1.25rem;
+    }
+    .bar-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 0.75rem;
+      align-items: center;
+      padding: 0.6rem 1.15rem;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.82rem;
+    }
+    .bar-row:last-child { border-bottom: none; }
+    .bar-track {
+      height: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      border-radius: 999px;
+      overflow: hidden;
+      margin-top: 0.32rem;
+    }
+    .bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--blue), var(--cyan));
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo-mark" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="22 7 13.5 15.5 8.5 10.5 2 17"></polyline>
+          <polyline points="16 7 22 7 22 13"></polyline>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-title">
+          <h1>FinNet</h1>
+          <span class="tag-mode">Polymarket Binary Arbitrage Observatory</span>
+        </div>
+        <p>Monitoreo observacional de libros CLOB en tiempo real · Aritmética Decimal exacta · Sin ejecución de órdenes</p>
+      </div>
+    </div>
+    <div class="status-bar">
+      <span id="health-badge" class="badge info"><span class="pulse-dot"></span>Conectando...</span>
+      <button class="btn" id="manual-refresh-btn" title="Refrescar datos ahora">↻ Actualizar</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="pipeline-strip">
+      <div class="pipe-steps">
+        <span class="pipe-node">1 · Gamma + CLOB WS</span>
+        <span class="pipe-arrow">→</span>
+        <span class="pipe-node">2 · Detector Decimal (Liquidez + Fees)</span>
+        <span class="pipe-arrow">→</span>
+        <span class="pipe-node">3 · PostgreSQL 17 (Historial Durable)</span>
+        <span class="pipe-arrow">→</span>
+        <span class="pipe-node">4 · Redis 7 (Proyección Efímera TTL)</span>
+      </div>
+      <span id="live-updated" style="font-family:var(--mono);font-size:0.74rem;">Sincronizando cada 3 s...</span>
+    </div>
+
+    <div class="nav-row">
+      <div class="tabs">
+        <button class="tab-btn active" data-tab="live">Monitor en Vivo (Redis)</button>
+        <button class="tab-btn" data-tab="history">Historial y Calidad de Datos (PostgreSQL)</button>
+      </div>
+    </div>
+
+    <!-- LIVE VIEW -->
+    <section id="tab-live">
+      <div class="cards">
+        <div class="card">
+          <div class="label">Salud de Proyección Redis</div>
+          <div class="value" id="live-status">—</div>
+          <div class="hint" id="live-status-hint">—</div>
+        </div>
+        <div class="card accent-indigo">
+          <div class="label">Mercados Activos en Libro</div>
+          <div class="value" id="live-count">—</div>
+          <div class="hint" id="live-waiting-hint">—</div>
+        </div>
+        <div class="card accent-emerald">
+          <div class="label">Oportunidades Confirmadas</div>
+          <div class="value" id="live-opps">—</div>
+          <div class="hint" id="live-opps-hint">—</div>
+        </div>
+        <div class="card accent-amber">
+          <div class="label">Menor Costo Lote (YES + NO)</div>
+          <div class="value" id="live-best-cost">—</div>
+          <div class="hint" id="live-best-ask-hint">—</div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title-group">
+            <h2>Libros de órdenes binarios en tiempo real</h2>
+            <small>Ordenados por menor costo unitario VWAP · Arbitraje bruto existe solo debajo de $1.0000 antes de fees</small>
+          </div>
+          <div class="controls">
+            <input type="search" id="live-search" class="search-input" placeholder="Filtrar mercado en vivo..." />
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Mercado / Probabilidad Implícita</th>
+                <th>Ask YES</th>
+                <th>Ask NO</th>
+                <th>Suma Best Ask</th>
+                <th>Costo Lote (VWAP)</th>
+                <th>Liquidez Libro (YES / NO)</th>
+                <th>Fees Est.</th>
+                <th>Margen Neto</th>
+                <th>Clasificación</th>
+                <th>Hora (UTC)</th>
+              </tr>
+            </thead>
+            <tbody id="live-tbody">
+              <tr><td colspan="10" class="notice">Consultando proyección en vivo desde Redis...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="analytics-grid">
+        <div class="panel" style="margin-bottom:0">
+          <div class="panel-header">
+            <div class="panel-title-group">
+              <h2>Microestructura Temporal: Costo VWAP vs Suma Best Ask</h2>
+              <small>Ordenado por mayor movimiento real observado (Δ bps) · Auto-Zoom resalta variaciones finas del libro</small>
+            </div>
+            <div class="controls">
+              <button class="btn active-toggle" id="zoom-toggle-btn" title="Alternar entre Auto-Zoom de precisión y escala completa con $1.00">🔍 Auto-Zoom</button>
+              <select id="chart-market-select">
+                <option value="">Seleccionando mercado...</option>
+              </select>
+            </div>
+          </div>
+          <div class="chart-box" id="cost-chart-box">
+            <div class="notice">Cargando serie histórica...</div>
+          </div>
+        </div>
+
+        <div class="panel" style="margin-bottom:0">
+          <div class="panel-header">
+            <div class="panel-title-group">
+              <h2>Fricción Real sobre Paridad $1.00 (Puntos Base)</h2>
+              <small>Desglose en vivo por mercado: Spread Best Ask + Slippage + Fees (clic para graficar)</small>
+            </div>
+          </div>
+          <div id="bps-chart-box">
+            <div class="notice">Calculando descomposición en vivo...</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- HISTORY & DATA QUALITY VIEW -->
+    <section id="tab-history" class="hidden">
+      <div class="cards">
+        <div class="card accent-emerald">
+          <div class="label">Episodios de Arbitraje</div>
+          <div class="value" id="hist-episodes">—</div>
+          <div class="hint">Agrupados en PostgreSQL</div>
+        </div>
+        <div class="card">
+          <div class="label">Señales Positivas</div>
+          <div class="value" id="hist-positives">—</div>
+          <div class="hint">signal_positive = true</div>
+        </div>
+        <div class="card accent-indigo">
+          <div class="label">Evaluaciones Válidas / Totales</div>
+          <div class="value" id="hist-evals">—</div>
+          <div class="hint">Filtro estricto de frescura y liquidez</div>
+        </div>
+        <div class="card accent-amber">
+          <div class="label">Cobertura Última Ventana</div>
+          <div class="value" id="hist-coverage">—</div>
+          <div class="hint">Válidas / intentos programados</div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="panel" style="margin-bottom:0">
+          <div class="panel-header">
+            <div class="panel-title-group">
+              <h2>Auditoría de Calidad de Datos</h2>
+              <small>Distribución por código de motivo del detector</small>
+            </div>
+          </div>
+          <div id="reasons-box"><div class="notice">Consultando PostgreSQL...</div></div>
+        </div>
+
+        <div class="panel" style="margin-bottom:0">
+          <div class="panel-header">
+            <div class="panel-title-group">
+              <h2>Cobertura por Ventana (MonitoringSummary)</h2>
+              <small>Ventanas cerradas automáticamente cada 60 s</small>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Fin Ventana (UTC)</th>
+                  <th>Válidas / Esp.</th>
+                  <th>Positivas</th>
+                  <th>Cobertura</th>
+                </tr>
+              </thead>
+              <tbody id="summaries-tbody">
+                <tr><td colspan="4" class="notice">Consultando...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title-group">
+            <h2>Registro Durable de Episodios (OpportunityEpisode)</h2>
+            <small>Historial consolidado de oportunidades detectadas y su causa de cierre</small>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Inicio (UTC)</th>
+                <th>Mercado</th>
+                <th>Tamaño Lote</th>
+                <th>Estado</th>
+                <th>Margen Inicial</th>
+                <th>Último Margen</th>
+                <th>Margen Máx.</th>
+                <th>Motivo Cierre</th>
+              </tr>
+            </thead>
+            <tbody id="episodes-tbody">
+              <tr><td colspan="8" class="notice">Consultando PostgreSQL...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <div class="panel-title-group">
+            <h2>Bitácora de Evaluaciones Válidas (MarketEvaluation)</h2>
+            <small>Observaciones completas verificadas y persistidas en PostgreSQL</small>
+          </div>
+          <div class="controls">
+            <select id="eval-filter">
+              <option value="ALL">Todas las válidas</option>
+              <option value="POSITIVE">Solo señales positivas</option>
+            </select>
+            <button class="btn" id="export-csv-btn">⬇ Exportar CSV</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Fecha (UTC)</th>
+                <th>Mercado</th>
+                <th>Ask YES</th>
+                <th>Ask NO</th>
+                <th>Suma Best Ask</th>
+                <th>Costo Lote (VWAP)</th>
+                <th>Liquidez</th>
+                <th>Margen Neto</th>
+                <th>Clasificación</th>
+              </tr>
+            </thead>
+            <tbody id="recent-tbody">
+              <tr><td colspan="9" class="notice">Consultando PostgreSQL...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let lastHistory = null;
+    let lastSeries = null;
+    let lastLiveMarkets = [];
+    let autoZoom = true;
+    let userPickedMarket = '';
+    const tabs = document.querySelectorAll('.tab-btn');
+    const secLive = document.getElementById('tab-live');
+    const secHist = document.getElementById('tab-history');
+    const chartSelect = document.getElementById('chart-market-select');
+    const zoomToggleBtn = document.getElementById('zoom-toggle-btn');
+    const liveSearch = document.getElementById('live-search');
+
+    tabs.forEach(btn => {
+      btn.addEventListener('click', () => {
+        tabs.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const isLive = btn.dataset.tab === 'live';
+        secLive.classList.toggle('hidden', !isLive);
+        secHist.classList.toggle('hidden', isLive);
+        loadHistory();
+      });
+    });
+
+    document.getElementById('manual-refresh-btn').addEventListener('click', () => {
+      loadLive();
+      loadSeries();
+      loadHistory();
+    });
+
+    zoomToggleBtn.addEventListener('click', () => {
+      autoZoom = !autoZoom;
+      zoomToggleBtn.classList.toggle('active-toggle', autoZoom);
+      zoomToggleBtn.textContent = autoZoom ? '🔍 Auto-Zoom' : '📏 Escala $1.00';
+      if (lastSeries) renderSeriesChart(lastSeries);
+    });
+
+    function escHtml(value) {
+      if (value === null || value === undefined) return '';
+      return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function shortId(id) {
+      if (!id) return '—';
+      const s = String(id);
+      return s.length > 18 ? s.slice(0, 10) + '…' + s.slice(-6) : s;
+    }
+
+    function fmtUsd(val) {
+      if (val === null || val === undefined || isNaN(Number(val))) return '';
+      const n = Number(val);
+      if (n >= 1e6) return ' · Vol 24h $' + (n / 1e6).toFixed(2) + 'M';
+      if (n >= 1e3) return ' · Vol 24h $' + (n / 1e3).toFixed(1) + 'K';
+      return ' · Vol 24h $' + n.toFixed(0);
+    }
+
+    function fmtCompactShares(val) {
+      if (val === null || val === undefined || isNaN(Number(val))) return '—';
+      const n = Number(val);
+      if (n >= 1e6) return (n / 1e6).toFixed(2) + 'M';
+      if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K';
+      return n.toFixed(0);
+    }
+
+    function marketCell(title, id, vol, yesPct, noPct, url) {
+      const safeTitle = escHtml(title || 'Mercado binario Polymarket');
+      const safeId = escHtml(id || '');
+      const linkHtml = (url && /^https:\/\/polymarket\.com\//.test(String(url)))
+        ? `<a class="ext-link" href="${escHtml(url)}" target="_blank" rel="noopener noreferrer" title="Ver mercado en Polymarket">↗ Polymarket</a>`
+        : '';
+      let barHtml = '';
+      if (yesPct !== null && yesPct !== undefined && noPct !== null && noPct !== undefined) {
+        const y = Math.max(0, Number(yesPct));
+        const n = Math.max(0, Number(noPct));
+        const sum = y + n || 1;
+        const yW = ((y / sum) * 100).toFixed(1);
+        const nW = ((n / sum) * 100).toFixed(1);
+        barHtml = `
+          <div class="prob-bar-wrap" title="Distribución implícita YES (${escHtml(yesPct)}%) vs NO (${escHtml(noPct)}%)">
+            <div class="prob-track">
+              <div class="prob-yes" style="width:${yW}%"></div>
+              <div class="prob-no" style="width:${nW}%"></div>
+            </div>
+            <span class="prob-label">${escHtml(yesPct)}% / ${escHtml(noPct)}%</span>
+          </div>
+        `;
+      }
+      return `<td class="market-cell"><span class="market-title">${safeTitle}${linkHtml}</span><span class="market-sub" title="${safeId}">${escHtml(shortId(id))}${escHtml(fmtUsd(vol))}</span>${barHtml}</td>`;
+    }
+
+    function fmtNum(val, dec) {
+      if (val === null || val === undefined) return '—';
+      if (dec !== undefined && !isNaN(Number(val))) return Number(val).toFixed(dec);
+      return escHtml(val);
+    }
+
+    function fmtTime(iso) {
+      if (!iso) return '—';
+      return escHtml(String(iso).replace('T', ' ').replace(/\.\d+Z$/, 'Z').replace('Z', ' UTC'));
+    }
+
+    function statusPill(status, positive) {
+      if (positive) return `<span class="pill ok">★ ${escHtml(status)}</span>`;
+      if (status === 'NO_OPPORTUNITY') return `<span class="pill">SIN ARBITRAJE</span>`;
+      return `<span class="pill warn">${escHtml(status || 'DESCONOCIDO')}</span>`;
+    }
+
+    function priceCell(ask, pct, kind) {
+      const cls = kind === 'yes' ? 'price-yes' : 'price-no';
+      return `<td class="mono"><span class="${cls}">$${fmtNum(ask)}</span><span class="sub-val">${pct !== null && pct !== undefined ? escHtml(pct) + '% impl.' : '—'}</span></td>`;
+    }
+
+    function askSumCell(askSum) {
+      if (askSum === null || askSum === undefined) return '<td class="mono">—</td>';
+      const num = Number(askSum);
+      const diff = (num - 1).toFixed(4);
+      const sign = Number(diff) >= 0 ? '+' : '';
+      const cls = num < 1 ? 'pos' : '';
+      return `<td class="mono ${cls}">$${escHtml(askSum)}<span class="sub-val">${sign}${diff} vs $1.00</span></td>`;
+    }
+
+    function vwapCell(cost, slippage) {
+      if (cost === null || cost === undefined) return '<td class="mono">—</td>';
+      const slipNum = slippage !== null && slippage !== undefined ? Number(slippage) : 0;
+      const slipLabel = slipNum > 0 ? `slippage +$${escHtml(slippage)}` : 'sin slippage';
+      const cls = Number(cost) < 1 ? 'pos' : '';
+      return `<td class="mono ${cls}">$${escHtml(cost)}<span class="sub-val">${slipLabel}</span></td>`;
+    }
+
+    function smoothSvgPath(coords) {
+      if (!coords.length) return '';
+      if (coords.length === 1) return `M ${coords[0][0].toFixed(1)} ${coords[0][1].toFixed(1)}`;
+      let d = `M ${coords[0][0].toFixed(1)} ${coords[0][1].toFixed(1)}`;
+      for (let i = 0; i < coords.length - 1; i++) {
+        const p0 = coords[i];
+        const p1 = coords[i + 1];
+        const midX = ((p0[0] + p1[0]) / 2).toFixed(1);
+        d += ` C ${midX} ${p0[1].toFixed(1)}, ${midX} ${p1[1].toFixed(1)}, ${p1[0].toFixed(1)} ${p1[1].toFixed(1)}`;
+      }
+      return d;
+    }
+
+    function shortClock(iso) {
+      if (!iso) return '';
+      const m = String(iso).match(/T(\d{2}:\d{2}:\d{2})/);
+      return m ? m[1] + ' UTC' : '';
+    }
+
+    function renderSeriesChart(seriesData) {
+      const box = document.getElementById('cost-chart-box');
+      const catalog = seriesData.markets || [];
+      if (catalog.length) {
+        const activeId = seriesData.selected_condition_id || catalog[0].condition_id;
+        chartSelect.innerHTML = catalog.map(m => {
+          const title = m.market_title || shortId(m.condition_id);
+          return `<option value="${escHtml(m.condition_id)}"${m.condition_id === activeId ? ' selected' : ''}>${escHtml(title)} (Δ ${escHtml(m.range_bps)} bps · ${m.samples} m.)</option>`;
+        }).join('');
+      }
+
+      const rawPoints = (seriesData.points || []).filter(e => e.combined_cost !== null);
+      if (rawPoints.length < 2) {
+        box.innerHTML = '<div class="notice">Recolectando al menos 2 muestras válidas del mercado seleccionado para trazar la curva...</div>';
+        return;
+      }
+
+      // Conservar cambios de precio y puntos clave para evitar mesetas largas redundantes
+      const points = [];
+      for (let i = 0; i < rawPoints.length; i++) {
+        const cur = rawPoints[i];
+        const prev = rawPoints[i - 1];
+        const next = rawPoints[i + 1];
+        const changed = !prev || !next
+          || cur.combined_cost !== prev.combined_cost
+          || cur.best_ask_sum !== prev.best_ask_sum
+          || cur.combined_cost !== next.combined_cost
+          || cur.best_ask_sum !== next.best_ask_sum
+          || (i % Math.max(1, Math.floor(rawPoints.length / 45)) === 0);
+        if (changed) points.push(cur);
+      }
+
+      const vwapVals = points.map(p => Number(p.combined_cost));
+      const askVals = points.map(p => Number(p.best_ask_sum ?? p.combined_cost));
+      const dataVals = vwapVals.concat(askVals);
+      const rawMin = Math.min(...dataVals);
+      const rawMax = Math.max(...dataVals);
+      const spreadRange = rawMax - rawMin;
+      const deltaBps = ((rawMax - rawMin) * 10000).toFixed(1);
+
+      let minV, maxV;
+      if (autoZoom) {
+        const pad = Math.max(spreadRange * 0.22, 0.0006);
+        minV = rawMin - pad;
+        maxV = rawMax + pad;
+      } else {
+        const full = dataVals.concat([1.0]);
+        const fMin = Math.min(...full);
+        const fMax = Math.max(...full);
+        const pad = Math.max((fMax - fMin) * 0.12, 0.002);
+        minV = fMin - pad;
+        maxV = fMax + pad;
+      }
+
+      const w = 840, h = 232, padL = 68, padR = 22, padT = 22, padB = 28;
+      const plotH = h - padT - padB;
+      const x = i => padL + (i / (points.length - 1)) * (w - padL - padR);
+      const y = v => padT + plotH - ((v - minV) / (maxV - minV || 1)) * plotH;
+      const midV = (minV + maxV) / 2;
+
+      const coordsVwap = points.map((p, i) => [x(i), y(Number(p.combined_cost)), p]);
+      const coordsAsk = points.map((p, i) => [x(i), y(Number(p.best_ask_sum ?? p.combined_cost)), p]);
+      const pathVwap = smoothSvgPath(coordsVwap);
+      const pathAsk = smoothSvgPath(coordsAsk);
+      const areaPath = `${pathVwap} L ${coordsVwap[coordsVwap.length - 1][0].toFixed(1)} ${(padT + plotH).toFixed(1)} L ${padL} ${(padT + plotH).toFixed(1)} Z`;
+
+      let maxIdx = 0, minIdx = 0;
+      for (let i = 1; i < vwapVals.length; i++) {
+        if (vwapVals[i] >= vwapVals[maxIdx]) maxIdx = i;
+        if (vwapVals[i] <= vwapVals[minIdx]) minIdx = i;
+      }
+
+      const parityVisible = 1.0 >= minV && 1.0 <= maxV;
+      const yParity = y(1.0);
+      const yMid = y(midV);
+      const latest = points[points.length - 1];
+      const midPoint = points[Math.floor(points.length / 2)];
+
+      const paritySvg = parityVisible ? `
+        <rect x="${padL}" y="${yParity.toFixed(1)}" width="${w - padL - padR}" height="${Math.max(0, padT + plotH - yParity).toFixed(1)}" fill="rgba(16, 185, 129, 0.06)" />
+        <line x1="${padL}" y1="${yParity.toFixed(1)}" x2="${w - padR}" y2="${yParity.toFixed(1)}" stroke="#10b981" stroke-dasharray="6,4" stroke-width="1.4" />
+        <text x="6" y="${(yParity + 4).toFixed(1)}" fill="#34d399" font-size="10.5" font-family="monospace">$1.0000</text>
+      ` : '';
+
+      const calloutsSvg = spreadRange > 0.00005 ? `
+        <circle cx="${coordsVwap[maxIdx][0].toFixed(1)}" cy="${coordsVwap[maxIdx][1].toFixed(1)}" r="4.2" fill="#f43f5e" stroke="#0d1323" stroke-width="1.5" />
+        <text x="${Math.min(w - 95, Math.max(padL + 4, coordsVwap[maxIdx][0] - 28)).toFixed(1)}" y="${Math.max(13, coordsVwap[maxIdx][1] - 8).toFixed(1)}" fill="#fda4af" font-size="10.5" font-family="monospace">▲ $${vwapVals[maxIdx].toFixed(4)}</text>
+        <circle cx="${coordsVwap[minIdx][0].toFixed(1)}" cy="${coordsVwap[minIdx][1].toFixed(1)}" r="4.2" fill="#10b981" stroke="#0d1323" stroke-width="1.5" />
+        <text x="${Math.min(w - 95, Math.max(padL + 4, coordsVwap[minIdx][0] - 28)).toFixed(1)}" y="${Math.min(padT + plotH - 4, coordsVwap[minIdx][1] + 15).toFixed(1)}" fill="#6ee7b7" font-size="10.5" font-family="monospace">▼ $${vwapVals[minIdx].toFixed(4)}</text>
+      ` : `
+        <text x="${((padL + w - padR) / 2).toFixed(1)}" y="${(yMid - 10).toFixed(1)}" text-anchor="middle" fill="#94a3b8" font-size="11" font-family="monospace">Libro estable en $${vwapVals[0].toFixed(4)} (sin variación en esta ventana)</text>
+      `;
+
+      const dots = coordsVwap.map(c =>
+        `<circle cx="${c[0].toFixed(1)}" cy="${c[1].toFixed(1)}" r="2.6" fill="#38bdf8"><title>${fmtTime(c[2].evaluated_at)} · VWAP $${escHtml(c[2].combined_cost)} · Best Ask $${escHtml(c[2].best_ask_sum ?? c[2].combined_cost)}</title></circle>`
+      ).join('');
+
+      box.innerHTML = `
+        <svg class="chart-svg" viewBox="0 0 ${w} ${h}">
+          <defs>
+            <linearGradient id="vwapGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.28" />
+              <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.0" />
+            </linearGradient>
+          </defs>
+          ${paritySvg}
+          <line x1="${padL}" y1="${padT}" x2="${w - padR}" y2="${padT}" stroke="rgba(148,163,184,0.12)" stroke-width="1" />
+          <line x1="${padL}" y1="${yMid.toFixed(1)}" x2="${w - padR}" y2="${yMid.toFixed(1)}" stroke="rgba(148,163,184,0.12)" stroke-dasharray="3,3" stroke-width="1" />
+          <line x1="${padL}" y1="${padT + plotH}" x2="${w - padR}" y2="${padT + plotH}" stroke="rgba(148,163,184,0.22)" stroke-width="1" />
+          <text x="6" y="${padT + 4}" fill="#8496b8" font-size="10.5" font-family="monospace">$${maxV.toFixed(4)}</text>
+          <text x="6" y="${(yMid + 4).toFixed(1)}" fill="#64748b" font-size="10.5" font-family="monospace">$${midV.toFixed(4)}</text>
+          <text x="6" y="${padT + plotH + 3}" fill="#8496b8" font-size="10.5" font-family="monospace">$${minV.toFixed(4)}</text>
+          <text x="${padL}" y="${h - 7}" fill="#64748b" font-size="10" font-family="monospace">${escHtml(shortClock(points[0].evaluated_at))}</text>
+          <text x="${((padL + w - padR) / 2).toFixed(1)}" y="${h - 7}" text-anchor="middle" fill="#64748b" font-size="10" font-family="monospace">${escHtml(shortClock(midPoint.evaluated_at))}</text>
+          <text x="${w - padR}" y="${h - 7}" text-anchor="end" fill="#64748b" font-size="10" font-family="monospace">${escHtml(shortClock(latest.evaluated_at))}</text>
+          <path d="${areaPath}" fill="url(#vwapGrad)" />
+          <path d="${pathAsk}" fill="none" stroke="#f59e0b" stroke-dasharray="5,3" stroke-width="1.8" />
+          <path d="${pathVwap}" fill="none" stroke="#38bdf8" stroke-width="2.5" />
+          ${dots}
+          ${calloutsSvg}
+        </svg>
+        <div class="chart-legend">
+          <div class="legend-items">
+            <span class="legend-item"><span class="legend-swatch" style="background:#38bdf8"></span>VWAP ($${escHtml(latest.combined_cost)})</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:#f59e0b"></span>Best Ask ($${escHtml(latest.best_ask_sum ?? latest.combined_cost)})</span>
+            <span class="legend-item" style="color:#cbd5e1;font-family:var(--mono)">Rango: Δ ${deltaBps} bps</span>
+          </div>
+          <span style="font-family:var(--mono)">${rawPoints.length} muestras en PostgreSQL</span>
+        </div>
+      `;
+    }
+
+    function renderBpsDecomposition(markets) {
+      const box = document.getElementById('bps-chart-box');
+      if (!markets || !markets.length) {
+        box.innerHTML = '<div class="notice">Esperando mercados en vivo...</div>';
+        return;
+      }
+      const items = markets.map(m => {
+        const askBps = Math.max(0, (Number(m.best_ask_sum || 1) - 1) * 10000);
+        const slipBps = Math.max(0, Number(m.slippage || 0) * 10000);
+        const size = Number(m.size || 1) || 1;
+        const feeBps = Math.max(0, (Number(m.total_fee || 0) / size) * 10000);
+        const totalBps = askBps + slipBps + feeBps;
+        return { m, askBps, slipBps, feeBps, totalBps };
+      });
+      const maxBps = Math.max(...items.map(x => x.totalBps), 10);
+
+      const rowsHtml = items.map(({ m, askBps, slipBps, feeBps, totalBps }) => {
+        const wAsk = ((askBps / maxBps) * 100).toFixed(1);
+        const wSlip = ((slipBps / maxBps) * 100).toFixed(1);
+        const wFee = ((feeBps / maxBps) * 100).toFixed(1);
+        const title = m.market_title || shortId(m.condition_id);
+        return `
+          <div class="bps-item" data-cid="${escHtml(m.condition_id)}" title="Clic para ver serie temporal · Ask +${askBps.toFixed(0)} bps · Slippage +${slipBps.toFixed(0)} bps · Fees +${feeBps.toFixed(0)} bps">
+            <div class="bps-head">
+              <span class="bps-name">${escHtml(title)}</span>
+              <span class="bps-total">+${totalBps.toFixed(0)} bps</span>
+            </div>
+            <div class="bps-bar">
+              <div class="seg-ask" style="width:${wAsk}%"></div>
+              <div class="seg-slip" style="width:${wSlip}%"></div>
+              <div class="seg-fee" style="width:${wFee}%"></div>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      box.innerHTML = `
+        <div class="bps-list">${rowsHtml}</div>
+        <div class="chart-legend" style="padding:0.6rem 1.15rem 0.9rem;margin-top:0">
+          <div class="legend-items">
+            <span class="legend-item"><span class="legend-swatch" style="background:#38bdf8;height:8px;width:8px;border-radius:2px"></span>Spread Ask</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:#f59e0b;height:8px;width:8px;border-radius:2px"></span>Slippage Lote</span>
+            <span class="legend-item"><span class="legend-swatch" style="background:#a855f7;height:8px;width:8px;border-radius:2px"></span>Fees Taker</span>
+          </div>
+          <span style="font-family:var(--mono)">100 bps = $0.01</span>
+        </div>
+      `;
+
+      box.querySelectorAll('.bps-item').forEach(el => {
+        el.addEventListener('click', () => {
+          userPickedMarket = el.dataset.cid || '';
+          loadSeries();
+        });
+      });
+    }
+
+    async function loadSeries() {
+      try {
+        const qs = userPickedMarket ? `?condition_id=${encodeURIComponent(userPickedMarket)}&limit=350` : '?limit=350';
+        const res = await fetch('/api/series' + qs);
+        const data = await res.json();
+        if (data.error) return;
+        lastSeries = data;
+        renderSeriesChart(data);
+      } catch (err) {
+        // Ignorar fallo transitorio de red
+      }
+    }
+
+    chartSelect.addEventListener('change', () => {
+      userPickedMarket = chartSelect.value;
+      loadSeries();
+    });
+
+    function renderRecentEvaluations() {
+      const tbody = document.getElementById('recent-tbody');
+      if (!lastHistory) return;
+      const filter = document.getElementById('eval-filter').value;
+      const rows = (lastHistory.recent_evaluations || []).filter(ev => {
+        if (filter === 'POSITIVE') return ev.signal_positive;
+        return true;
+      });
+      if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="9" class="notice">No hay evaluaciones para el filtro seleccionado.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = rows.map(ev => `
+        <tr class="${ev.signal_positive ? 'positive' : ''}">
+          <td class="mono">${fmtTime(ev.evaluated_at)}</td>
+          ${marketCell(ev.market_title, ev.condition_id, ev.volume_24hr, ev.yes_pct, ev.no_pct, ev.market_url)}
+          ${priceCell(ev.yes_best_ask, ev.yes_pct, 'yes')}
+          ${priceCell(ev.no_best_ask, ev.no_pct, 'no')}
+          ${askSumCell(ev.best_ask_sum)}
+          ${vwapCell(ev.combined_cost, ev.slippage)}
+          <td class="mono">${escHtml(fmtCompactShares(ev.yes_depth))} / ${escHtml(fmtCompactShares(ev.no_depth))}</td>
+          <td class="mono ${ev.signal_positive ? 'pos' : 'neg'}">$${fmtNum(ev.trading_margin, 2)}</td>
+          <td>${statusPill(ev.status, ev.signal_positive)}</td>
+        </tr>
+      `).join('');
+    }
+
+    document.getElementById('eval-filter').addEventListener('change', renderRecentEvaluations);
+
+    document.getElementById('export-csv-btn').addEventListener('click', () => {
+      if (!lastHistory || !lastHistory.recent_evaluations.length) return;
+      const cols = ['evaluated_at', 'condition_id', 'market_title', 'size', 'yes_best_ask', 'yes_pct', 'no_best_ask', 'no_pct', 'best_ask_sum', 'combined_cost', 'slippage', 'total_fee', 'trading_margin', 'status'];
+      const lines = [cols.join(',')].concat(
+        lastHistory.recent_evaluations.map(r => cols.map(c => JSON.stringify(r[c] ?? '')).join(','))
+      );
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'finnet-evaluaciones.csv';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    });
+
+    function renderLiveTable() {
+      const tbody = document.getElementById('live-tbody');
+      const q = (liveSearch.value || '').trim().toLowerCase();
+      const filtered = lastLiveMarkets.filter(m =>
+        !q || (m.market_title || '').toLowerCase().includes(q) || (m.condition_id || '').toLowerCase().includes(q)
+      );
+      if (!filtered.length) {
+        tbody.innerHTML = '<tr><td colspan="10" class="notice">Ningún mercado coincide con el filtro actual.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = filtered.map(m => `
+        <tr class="${m.signal_positive ? 'positive' : ''}">
+          ${marketCell(m.market_title, m.condition_id, m.volume_24hr, m.yes_pct, m.no_pct, m.market_url)}
+          ${priceCell(m.yes_best_ask, m.yes_pct, 'yes')}
+          ${priceCell(m.no_best_ask, m.no_pct, 'no')}
+          ${askSumCell(m.best_ask_sum)}
+          ${vwapCell(m.combined_cost, m.slippage)}
+          <td class="mono">${escHtml(fmtCompactShares(m.yes_depth))} / ${escHtml(fmtCompactShares(m.no_depth))}<span class="sub-val">lote ${fmtNum(m.size, 0)} sh</span></td>
+          <td class="mono">${m.total_fee !== null ? '$' + escHtml(m.total_fee) : '—'}</td>
+          <td class="mono ${m.signal_positive ? 'pos' : 'neg'}">$${fmtNum(m.trading_margin, 2)}</td>
+          <td>${statusPill(m.status, m.signal_positive)}</td>
+          <td class="mono">${fmtTime(m.evaluated_at)}</td>
+        </tr>
+      `).join('');
+    }
+
+    liveSearch.addEventListener('input', renderLiveTable);
+
+    async function loadLive() {
+      const badge = document.getElementById('health-badge');
+      const tbody = document.getElementById('live-tbody');
+      try {
+        const res = await fetch('/api/live');
+        const data = await res.json();
+        const healthStatus = data.health_status || 'UNKNOWN';
+        const isLive = healthStatus === 'LIVE';
+        const isUnavailable = healthStatus === 'UNAVAILABLE';
+
+        document.getElementById('live-status').textContent = isLive ? 'EN VIVO' : (isUnavailable ? 'NO DISPONIBLE' : 'ACTIVO · PARCIAL');
+        document.getElementById('live-status-hint').textContent = isLive
+          ? 'Todos los libros sincronizados'
+          : (isUnavailable ? (data.error || 'Error de conexión') : `Salud Redis: ${healthStatus}`);
+
+        document.getElementById('live-count').textContent = String(data.markets.length);
+        document.getElementById('live-waiting-hint').textContent = data.waiting_count
+          ? `${data.waiting_count} esperando snapshot inicial`
+          : 'Libros CLOB sincronizados';
+
+        if (data.opportunities_count !== null && data.opportunities_count !== undefined) {
+          document.getElementById('live-opps').textContent = String(data.opportunities_count);
+          document.getElementById('live-opps-hint').textContent = 'Verificadas contra PostgreSQL';
+        } else {
+          document.getElementById('live-opps').textContent = 'Sin confirmar';
+          document.getElementById('live-opps-hint').textContent = `${data.visible_signals_count || 0} positivas en vista parcial`;
+        }
+
+        document.getElementById('live-best-cost').textContent = data.best_combined_cost ? '$' + data.best_combined_cost : '—';
+        document.getElementById('live-best-ask-hint').textContent = data.best_ask_sum
+          ? `Menor Best Ask: $${data.best_ask_sum}`
+          : 'Esperando cotización';
+
+        document.getElementById('live-updated').textContent = 'Última lectura Redis: ' + new Date().toLocaleTimeString();
+
+        if (isLive) {
+          badge.className = 'badge live';
+          badge.innerHTML = '<span class="pulse-dot"></span>LIVE · Verificado en Redis y PostgreSQL';
+        } else if (isUnavailable) {
+          badge.className = 'badge err';
+          badge.innerHTML = `<span class="pulse-dot"></span>ERROR · ${escHtml(data.error || 'Servicio no disponible')}`;
+        } else {
+          badge.className = 'badge info';
+          badge.innerHTML = `<span class="pulse-dot"></span>MONITOREANDO · ${data.markets.length} mercados en tiempo real`;
+        }
+
+        if (!data.markets.length) {
+          lastLiveMarkets = [];
+          renderBpsDecomposition([]);
+          const msg = isUnavailable
+            ? `Infraestructura no disponible (${escHtml(data.error)}).`
+            : 'Recibiendo snapshots iniciales desde Polymarket CLOB WebSocket...';
+          tbody.innerHTML = `<tr><td colspan="10" class="notice">${msg}</td></tr>`;
+          return;
+        }
+
+        lastLiveMarkets = data.markets;
+        renderLiveTable();
+        renderBpsDecomposition(data.markets);
+      } catch (err) {
+        badge.className = 'badge err';
+        badge.innerHTML = '<span class="pulse-dot"></span>Error de red';
+        tbody.innerHTML = '<tr><td colspan="10" class="notice">No se pudo consultar /api/live.</td></tr>';
+      }
+    }
+
+    async function loadHistory() {
+      try {
+        const res = await fetch('/api/history?limit=120');
+        const data = await res.json();
+        lastHistory = data;
+        if (data.error) return;
+
+        document.getElementById('hist-episodes').textContent = String(data.stats.total_episodes);
+        document.getElementById('hist-positives').textContent = String(data.stats.positive_evaluations);
+        document.getElementById('hist-evals').textContent = `${data.stats.valid_evaluations} / ${data.stats.total_evaluations}`;
+        document.getElementById('hist-coverage').textContent = data.latest_summary && data.latest_summary.coverage !== null
+          ? (Number(data.latest_summary.coverage) * 100).toFixed(1) + '%'
+          : 'Desconocida';
+
+        renderRecentEvaluations();
+
+        const reasonsBox = document.getElementById('reasons-box');
+        const total = data.stats.total_evaluations || 1;
+        if (!data.reason_breakdown.length) {
+          reasonsBox.innerHTML = '<div class="notice">Sin evaluaciones registradas aún.</div>';
+        } else {
+          reasonsBox.innerHTML = data.reason_breakdown.map(r => {
+            const pct = ((r.count / total) * 100).toFixed(1);
+            return `
+              <div class="bar-row">
+                <div>
+                  <span class="mono">${escHtml(r.reason_code)}</span> <small style="color:var(--muted)">(${escHtml(r.status)})</small>
+                  <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
+                </div>
+                <span class="mono">${r.count} (${pct}%)</span>
+              </div>
+            `;
+          }).join('');
+        }
+
+        const sumBody = document.getElementById('summaries-tbody');
+        if (!data.summaries.length) {
+          sumBody.innerHTML = '<tr><td colspan="4" class="notice">Primera ventana cerrándose (~60 s)...</td></tr>';
+        } else {
+          sumBody.innerHTML = data.summaries.map(s => `
+            <tr>
+              <td class="mono">${fmtTime(s.window_end)}</td>
+              <td class="mono">${escHtml(s.valid_evaluations)} / ${escHtml(s.expected_attempts ?? '—')}</td>
+              <td class="mono">${escHtml(s.positive_evaluations)}</td>
+              <td class="mono">${s.coverage !== null ? (Number(s.coverage) * 100).toFixed(1) + '%' : 'Desconocida'}</td>
+            </tr>
+          `).join('');
+        }
+
+        const epBody = document.getElementById('episodes-tbody');
+        if (!data.episodes.length) {
+          epBody.innerHTML = '<tr><td colspan="8" class="notice">Aún no se han registrado episodios de arbitraje positivo en PostgreSQL.</td></tr>';
+        } else {
+          epBody.innerHTML = data.episodes.map(ep => `
+            <tr>
+              <td class="mono">${fmtTime(ep.started_at)}</td>
+              ${marketCell(ep.market_title, ep.condition_id, null, null, null, ep.market_url)}
+              <td class="mono">${fmtNum(ep.size)}</td>
+              <td><span class="pill ${ep.status === 'ACTIVE' ? 'ok' : ''}">${escHtml(ep.status)}</span></td>
+              <td class="mono pos">$${fmtNum(ep.initial_trading_margin, 2)}</td>
+              <td class="mono">$${fmtNum(ep.last_trading_margin, 2)}</td>
+              <td class="mono pos">$${fmtNum(ep.max_trading_margin, 2)}</td>
+              <td class="mono">${escHtml(ep.end_reason || '—')}</td>
+            </tr>
+          `).join('');
+        }
+      } catch (err) {
+        document.getElementById('episodes-tbody').innerHTML = '<tr><td colspan="8" class="notice">No se pudo consultar /api/history.</td></tr>';
+      }
+    }
+
+    loadLive();
+    loadSeries();
+    loadHistory();
+    setInterval(loadLive, 3000);
+    setInterval(loadSeries, 6000);
+    setInterval(loadHistory, 10000);
+  </script>
+</body>
+</html>
