@@ -23,7 +23,14 @@ async def run(seconds, interval, dsn):
     db = Persistence(dsn)
     db.migrate()
     db.acquire_writer()
-    collector = DurableMonitor(monitor, db, pending_reconciled=True)
+    redis_url = os.environ.get('FINNET_TEST_REDIS_URL')
+    live_state = None
+    if redis_url:
+        import redis
+        from finnet.live_state import LiveState
+        live_state = LiveState(redis.Redis.from_url(redis_url, decode_responses=True), db,
+                               ttl_seconds=30, prefix='finnet:experiment:' + str(uuid4()))
+    collector = DurableMonitor(monitor, db, pending_reconciled=True, live_state=live_state)
     stream = MarketStream(book, max_attempts=1, on_disconnect=collector.disconnected)
     stream_task = asyncio.create_task(stream.run())
     monitor_task = asyncio.create_task(collector.run())
@@ -49,6 +56,12 @@ async def run(seconds, interval, dsn):
         ids = [record.evaluation_id for _, record in collector.monitor.observations]
         evaluations = db.connection.execute('SELECT count(*) FROM finnet_evaluations WHERE evaluation_id = ANY(%s)', (ids,)).fetchone()[0]
         summary = db.connection.execute('SELECT payload FROM finnet_summaries WHERE config_version=%s', (monitor.config_version,)).fetchone()
+        if live_state:
+            cached = live_state.evaluations(pair['condition_id'])
+            cached_summary = live_state.latest_summary('live-pg-check', monitor.config_version, 'BINARY_YES_NO', str(size))
+            if collector.publication_error or not cached or not cached_summary:
+                raise RuntimeError(f'proyección Redis incompleta: {collector.publication_error}')
+            print(f'redis_evaluaciones={len(cached)} salud={live_state.health()}')
         print(f'evaluaciones={evaluations} resumen={summary[0] if summary else None} libros={book.counts.get("book", 0)}')
         if not ids or evaluations != len(ids) or summary is None or summary[0]['completed_attempts'] != len(ids) or book.counts.get('book', 0) < 2:
             raise RuntimeError('faltan evaluaciones, resúmenes o snapshots')
