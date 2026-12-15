@@ -12,7 +12,7 @@ from finnet.contract_adapter import evaluation_json, episode_json, summary_json,
 class DurableMonitor:
     """Un solo escritor; no avanzar mientras exista un lote de resultado incierto."""
 
-    def __init__(self, monitor, persistence, *, pending_reconciled, history_lost=False):
+    def __init__(self, monitor, persistence, *, pending_reconciled, history_lost=False, live_state=None):
         if pending_reconciled is not True:
             raise RuntimeError('escrituras anteriores sin reconciliar; recuperación bloqueada')
         if getattr(persistence, '_durable_monitor_active', False):
@@ -44,9 +44,21 @@ class DurableMonitor:
         self.history_lost = history_lost
         self.deferred_disconnects = []
         self.stopped_at = None
+        self.live_state = live_state
+        self.publication_error = None
         self.database_identity = persistence.connection.execute('SELECT current_database(), current_schema(), inet_server_addr()::text, inet_server_port()').fetchone()
+        if live_state is not None:
+            try:
+                live_state.start()
+            except Exception as exc:
+                self.publication_error = exc
         persistence.recover(_utc(monitor.start_utc), pending_reconciled=True)
         persistence._durable_monitor_active = True
+        if live_state is not None:
+            try:
+                live_state.rebuild()
+            except Exception as exc:
+                self.publication_error = exc
 
     def replace_persistence(self, persistence):
         """Reanudar con conexión y bloqueo adquiridos sobre la misma base y esquema."""
@@ -59,6 +71,8 @@ class DurableMonitor:
         self.persistence._durable_monitor_active = False
         self.persistence = persistence
         persistence._durable_monitor_active = True
+        if self.live_state is not None:
+            self.live_state.persistence = persistence
 
     def _clone(self):
         result = copy.copy(self.monitor)
@@ -69,6 +83,13 @@ class DurableMonitor:
     def _prepare(self, action, *args):
         if self.pending is not None:
             raise RuntimeError('lote pendiente: reconciliar antes de continuar')
+        generations = {}
+        if self.live_state is not None:
+            for book, _, _ in self.monitor.markets:
+                try:
+                    generations[book.condition_id] = self.live_state.market_generation(book.condition_id)
+                except Exception as exc:
+                    self.publication_error = exc
         before = {ep.episode_id: episode_json(ep) for ep in self.monitor.episodes.history}
         candidate = self._clone()
         if action == '_disconnect_at':
@@ -86,21 +107,59 @@ class DurableMonitor:
                 episodes.append((payload, revision))
         # Cierres antes de aperturas para respetar el índice único de activos.
         episodes.sort(key=lambda item: item[0]['status'] != 'CLOSED')
-        self.pending = (candidate, evaluations, episodes, revisions, result)
+        self.pending = (candidate, evaluations, episodes, revisions, result, generations)
         return self.retry_pending()
 
     def retry_pending(self):
         if self.pending is None:
             raise RuntimeError('no hay lote pendiente')
-        candidate, evaluations, episodes, revisions, result = self.pending
-        with self.persistence.connection.transaction():
-            for evaluation in evaluations:
-                self.persistence.write(evaluation=evaluation)
-            for episode in episodes:
-                self.persistence.write(episode=episode)
+        candidate, evaluations, episodes, revisions, result, generations = self.pending
+        try:
+            with self.persistence.connection.transaction():
+                for evaluation in evaluations:
+                    self.persistence.write(evaluation=evaluation)
+                for episode in episodes:
+                    self.persistence.write(episode=episode)
+        except Exception:
+            if self.live_state is not None:
+                try:
+                    self.live_state.mark_health('DEGRADED')
+                except Exception as exc:
+                    self.publication_error = exc
+            raise
         self.monitor = candidate
         self.revisions = revisions
         self.pending = None
+        if self.live_state is not None:
+            published = True
+            deadlines = []
+            for payload in evaluations:
+                try:
+                    market = next((item for item in candidate.markets if item[0].condition_id == payload['condition_id']), None)
+                    book, metadata, _ = market
+                    cfg = candidate.detector_config
+                    accepted = self.live_state.publish_evaluation(payload['evaluation_id'], book_ready=book.status.value == 'READY',
+                        source_max_age=cfg.max_source_age, received_max_age=cfg.max_received_age,
+                        metadata_received_at=metadata.received_at, metadata_max_age=cfg.max_metadata_age,
+                        market_generation=generations.get(payload['condition_id']))
+                    if not accepted:
+                        published = False
+                    deadline = self.live_state.freshness_deadline(payload, source_max_age=cfg.max_source_age,
+                        received_max_age=cfg.max_received_age, metadata_received_at=metadata.received_at,
+                        metadata_max_age=cfg.max_metadata_age)
+                    if deadline is None:
+                        published = False
+                    else:
+                        deadlines.append(deadline)
+                except Exception as exc:
+                    self.publication_error = exc
+                    published = False
+            try:
+                live = published and evaluations and all(payload['is_valid'] for payload in evaluations) and all(book.status.value == 'READY' for book, _, _ in candidate.markets)
+                self.live_state.mark_health('LIVE' if live else 'DEGRADED', expires_at_ms=min(deadlines) if live else None,
+                                            evaluation_ids=[p['evaluation_id'] for p in evaluations] if live else None)
+            except Exception as exc:
+                self.publication_error = exc
         while self.deferred_disconnects:
             condition_id, at = self.deferred_disconnects.pop(0)
             self._prepare('_disconnect_at', condition_id, at)
@@ -114,6 +173,12 @@ class DurableMonitor:
     def disconnected(self, book):
         if self.stopped_at is not None:
             return ()
+        if self.live_state is not None:
+            try:
+                self.live_state.invalidate_market(book.condition_id)
+                self.live_state.mark_health('DEGRADED')
+            except Exception as exc:
+                self.publication_error = exc
         if self.pending is not None:
             self.deferred_disconnects.append((book.condition_id, self.monitor.clock.time()))
             return ()
@@ -122,9 +187,20 @@ class DurableMonitor:
     def stop(self):
         if self.stopped_at is not None:
             return ()
+        if self.live_state is not None:
+            for book, _, _ in self.monitor.markets:
+                try:
+                    self.live_state.invalidate_market(book.condition_id)
+                except Exception as exc:
+                    self.publication_error = exc
         result = self._prepare('stop')
         self.stopped_at = self.monitor.clock.time()
         self.persistence._durable_monitor_active = False
+        if self.live_state is not None:
+            try:
+                self.live_state.mark_health('STOPPED')
+            except Exception as exc:
+                self.publication_error = exc
         return result
 
     async def run(self, *, sleep=asyncio.sleep):
@@ -159,4 +235,10 @@ class DurableMonitor:
                 row = self.persistence.connection.execute('SELECT revision,payload FROM finnet_summaries WHERE (universe_id,config_version,strategy,size,window_start,window_end)=(%s,%s,%s,%s,%s,%s)', keys).fetchone()
                 revision = 1 if row is None else row[0] + (row[1] != payload)
                 self.persistence.write(summary=(payload, revision))
+        if self.live_state is not None:
+            for summary in summaries:
+                try:
+                    self.live_state.publish_summary(summary.universe_id, summary.config_version, summary.strategy, str(summary.size))
+                except Exception as exc:
+                    self.publication_error = exc
         return summaries
