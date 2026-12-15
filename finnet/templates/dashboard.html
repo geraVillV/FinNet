@@ -51,7 +51,7 @@
     .badge.err { color: var(--red); border-color: rgba(239, 68, 68, 0.4); }
     .badge.info { color: var(--blue); border-color: rgba(59, 130, 246, 0.4); }
     .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
-    main { max-width: 1280px; margin: 0 auto; padding: 1.25rem 1.5rem 2.5rem; }
+    main { max-width: 1320px; margin: 0 auto; padding: 1.25rem 1.5rem 2.5rem; }
     .tabs { display: flex; gap: 0.5rem; margin-bottom: 1.25rem; flex-wrap: wrap; }
     .tab-btn {
       background: var(--panel); color: var(--muted);
@@ -61,7 +61,7 @@
     .tab-btn.active { background: var(--blue); color: #fff; border-color: var(--blue); }
     .cards {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
       gap: 0.9rem;
       margin-bottom: 1.25rem;
     }
@@ -69,8 +69,9 @@
       background: var(--panel); border: 1px solid var(--border);
       border-radius: 10px; padding: 0.9rem 1rem;
     }
-    .card .label { color: var(--muted); font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; }
-    .card .value { font-size: 1.35rem; font-weight: 700; margin-top: 0.25rem; font-family: var(--mono); }
+    .card .label { color: var(--muted); font-size: 0.76rem; text-transform: uppercase; letter-spacing: 0.04em; }
+    .card .value { font-size: 1.3rem; font-weight: 700; margin-top: 0.25rem; font-family: var(--mono); }
+    .card .hint { color: var(--muted); font-size: 0.74rem; margin-top: 0.15rem; font-family: var(--mono); }
     .panel {
       background: var(--panel); border: 1px solid var(--border);
       border-radius: 10px; overflow: hidden; margin-bottom: 1.25rem;
@@ -86,17 +87,18 @@
       background: var(--panel-alt); color: var(--text);
       border: 1px solid var(--border); border-radius: 6px;
       padding: 0.35rem 0.65rem; font-size: 0.82rem; cursor: pointer;
+      max-width: 340px;
     }
     .btn:hover { border-color: var(--blue); }
     .table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
-    th, td { padding: 0.62rem 0.8rem; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
-    th { color: var(--muted); font-weight: 600; background: var(--panel-alt); font-size: 0.74rem; text-transform: uppercase; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.83rem; }
+    th, td { padding: 0.62rem 0.75rem; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    th { color: var(--muted); font-weight: 600; background: var(--panel-alt); font-size: 0.73rem; text-transform: uppercase; }
     td.mono { font-family: var(--mono); }
     td.market-cell { white-space: normal; min-width: 240px; max-width: 340px; }
-    .market-title { font-weight: 600; font-size: 0.86rem; display: block; }
-    .market-sub { color: var(--muted); font-family: var(--mono); font-size: 0.74rem; display: block; margin-top: 0.15rem; }
-    .sub-val { color: var(--muted); font-size: 0.74rem; display: block; font-family: var(--mono); }
+    .market-title { font-weight: 600; font-size: 0.85rem; display: block; }
+    .market-sub { color: var(--muted); font-family: var(--mono); font-size: 0.73rem; display: block; margin-top: 0.15rem; }
+    .sub-val { color: var(--muted); font-size: 0.73rem; display: block; font-family: var(--mono); }
     tr.positive { background: rgba(34, 197, 94, 0.08); }
     .notice { padding: 1.25rem; color: var(--muted); text-align: center; font-size: 0.9rem; }
     .hidden { display: none; }
@@ -104,12 +106,15 @@
     .neg { color: var(--muted); }
     .pill {
       display: inline-block; padding: 0.15rem 0.5rem; border-radius: 6px;
-      font-size: 0.74rem; font-weight: 600; background: var(--panel-alt); border: 1px solid var(--border);
+      font-size: 0.73rem; font-weight: 600; background: var(--panel-alt); border: 1px solid var(--border);
     }
     .pill.ok { color: var(--green); border-color: rgba(34, 197, 94, 0.4); }
     .pill.warn { color: var(--amber); border-color: rgba(245, 158, 11, 0.4); }
     .chart-box { padding: 1rem; }
-    .chart-svg { width: 100%; height: 190px; display: block; }
+    .chart-svg { width: 100%; height: 195px; display: block; }
+    .chart-legend { display: flex; gap: 1rem; flex-wrap: wrap; margin-top: 0.5rem; font-size: 0.78rem; color: var(--muted); }
+    .legend-item { display: inline-flex; align-items: center; gap: 0.35rem; }
+    .legend-swatch { width: 12px; height: 3px; border-radius: 2px; display: inline-block; }
     .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1rem; margin-bottom: 1.25rem; }
     .bar-row { display: grid; grid-template-columns: 1fr auto; gap: 0.5rem; align-items: center; padding: 0.45rem 1rem; border-bottom: 1px solid var(--border); font-size: 0.83rem; }
     .bar-track { height: 6px; background: var(--panel-alt); border-radius: 999px; overflow: hidden; margin-top: 0.25rem; }
@@ -139,24 +144,28 @@
         <div class="card">
           <div class="label">Estado del monitor</div>
           <div class="value" id="live-status">—</div>
+          <div class="hint" id="live-status-hint">—</div>
         </div>
         <div class="card">
-          <div class="label">Mercados activos</div>
+          <div class="label">Mercados con precios</div>
           <div class="value" id="live-count">—</div>
+          <div class="hint" id="live-waiting-hint">—</div>
         </div>
         <div class="card">
-          <div class="label">Oportunidades activas</div>
+          <div class="label">Oportunidades durables</div>
           <div class="value" id="live-opps">—</div>
+          <div class="hint" id="live-opps-hint">—</div>
         </div>
         <div class="card">
-          <div class="label">Menor suma YES + NO</div>
+          <div class="label">Menor costo por par</div>
           <div class="value" id="live-best-cost">—</div>
+          <div class="hint" id="live-best-ask-hint">—</div>
         </div>
       </div>
 
       <div class="panel">
         <div class="panel-header">
-          <h2>Mercados en vivo (ordenados por menor costo YES + NO)</h2>
+          <h2>Mercados en vivo (ordenados por menor costo real de lote YES + NO)</h2>
           <small id="live-updated">—</small>
         </div>
         <div class="table-wrap">
@@ -164,9 +173,10 @@
             <thead>
               <tr>
                 <th>Mercado / Volumen 24h</th>
-                <th>YES (Precio / %)</th>
-                <th>NO (Precio / %)</th>
-                <th>Suma YES + NO</th>
+                <th>YES (Ask / %)</th>
+                <th>NO (Ask / %)</th>
+                <th>Suma Best Ask</th>
+                <th>Costo Lote (VWAP)</th>
                 <th>Profundidad (YES / NO)</th>
                 <th>Fees est.</th>
                 <th>Margen tras fees</th>
@@ -175,7 +185,7 @@
               </tr>
             </thead>
             <tbody id="live-tbody">
-              <tr><td colspan="9" class="notice">Consultando Redis...</td></tr>
+              <tr><td colspan="10" class="notice">Consultando Redis...</td></tr>
             </tbody>
           </table>
         </div>
@@ -183,8 +193,12 @@
 
       <div class="panel">
         <div class="panel-header">
-          <h2>Evolución reciente del costo combinado (YES + NO vs paridad 1.00)</h2>
-          <small>Últimas evaluaciones válidas en PostgreSQL</small>
+          <h2>Evolución por mercado: Costo de lote (VWAP) y Best Ask vs paridad $1.00</h2>
+          <div class="controls">
+            <select id="chart-market-select">
+              <option value="">Seleccionando mercado...</option>
+            </select>
+          </div>
         </div>
         <div class="chart-box" id="cost-chart-box">
           <div class="notice">Cargando serie histórica...</div>
@@ -224,7 +238,7 @@
         <div class="panel" style="margin-bottom:0">
           <div class="panel-header">
             <h2>Cobertura por ventana (MonitoringSummary)</h2>
-            <small>Últimas 10 ventanas</small>
+            <small>Ventanas cerradas cada 60 s</small>
           </div>
           <div class="table-wrap">
             <table>
@@ -289,14 +303,15 @@
                 <th>Mercado</th>
                 <th>YES (%)</th>
                 <th>NO (%)</th>
-                <th>Suma YES + NO</th>
+                <th>Suma Best Ask</th>
+                <th>Costo Lote (VWAP)</th>
                 <th>Profundidad</th>
                 <th>Margen tras fees</th>
                 <th>Estado</th>
               </tr>
             </thead>
             <tbody id="recent-tbody">
-              <tr><td colspan="8" class="notice">Consultando PostgreSQL...</td></tr>
+              <tr><td colspan="9" class="notice">Consultando PostgreSQL...</td></tr>
             </tbody>
           </table>
         </div>
@@ -309,6 +324,7 @@
     const tabs = document.querySelectorAll('.tab-btn');
     const secLive = document.getElementById('tab-live');
     const secHist = document.getElementById('tab-history');
+    const chartSelect = document.getElementById('chart-market-select');
 
     tabs.forEach(btn => {
       btn.addEventListener('click', () => {
@@ -321,9 +337,20 @@
       });
     });
 
+    function escHtml(value) {
+      if (value === null || value === undefined) return '';
+      return String(value)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
     function shortId(id) {
       if (!id) return '—';
-      return id.length > 18 ? id.slice(0, 10) + '…' + id.slice(-6) : id;
+      const s = String(id);
+      return s.length > 18 ? s.slice(0, 10) + '…' + s.slice(-6) : s;
     }
 
     function fmtUsd(val) {
@@ -335,61 +362,113 @@
     }
 
     function marketCell(title, id, vol) {
-      const safeTitle = title ? title.replace(/</g, '&lt;') : 'Mercado binario Polymarket';
-      return `<td class="market-cell"><span class="market-title">${safeTitle}</span><span class="market-sub" title="${id || ''}">${shortId(id)}${fmtUsd(vol)}</span></td>`;
+      const safeTitle = escHtml(title || 'Mercado binario Polymarket');
+      const safeId = escHtml(id || '');
+      return `<td class="market-cell"><span class="market-title">${safeTitle}</span><span class="market-sub" title="${safeId}">${escHtml(shortId(id))}${escHtml(fmtUsd(vol))}</span></td>`;
     }
 
     function fmtNum(val, dec) {
       if (val === null || val === undefined) return '—';
       if (dec !== undefined && !isNaN(Number(val))) return Number(val).toFixed(dec);
-      return String(val);
+      return escHtml(val);
     }
 
-    function fmtTime(iso) { return iso ? iso.replace('T', ' ').replace(/\.\d+Z$/, 'Z').replace('Z', ' UTC') : '—'; }
+    function fmtTime(iso) {
+      if (!iso) return '—';
+      return escHtml(String(iso).replace('T', ' ').replace(/\.\d+Z$/, 'Z').replace('Z', ' UTC'));
+    }
 
     function statusPill(status, positive) {
-      if (positive) return `<span class="pill ok">${status}</span>`;
+      if (positive) return `<span class="pill ok">${escHtml(status)}</span>`;
       if (status === 'NO_OPPORTUNITY') return `<span class="pill">SIN ARBITRAJE</span>`;
-      return `<span class="pill warn">${status || 'DESCONOCIDO'}</span>`;
+      return `<span class="pill warn">${escHtml(status || 'DESCONOCIDO')}</span>`;
     }
 
     function priceCell(ask, pct) {
-      return `<td class="mono">$${fmtNum(ask)}<span class="sub-val">${pct !== null ? pct + '%' : '—'}</span></td>`;
+      return `<td class="mono">$${fmtNum(ask)}<span class="sub-val">${pct !== null && pct !== undefined ? escHtml(pct) + '%' : '—'}</span></td>`;
     }
 
-    function sumCell(cost, spread) {
-      const sp = spread !== null ? (Number(spread) >= 0 ? '+' + spread : spread) + ' vs $1.00' : '—';
-      return `<td class="mono">$${fmtNum(cost)}<span class="sub-val">${sp}</span></td>`;
+    function askSumCell(askSum) {
+      if (askSum === null || askSum === undefined) return '<td class="mono">—</td>';
+      const diff = (Number(askSum) - 1).toFixed(4);
+      const sign = Number(diff) >= 0 ? '+' : '';
+      return `<td class="mono">$${escHtml(askSum)}<span class="sub-val">${sign}${diff} vs $1.00</span></td>`;
+    }
+
+    function vwapCell(cost, slippage) {
+      if (cost === null || cost === undefined) return '<td class="mono">—</td>';
+      const slipNum = slippage !== null && slippage !== undefined ? Number(slippage) : 0;
+      const slipLabel = slipNum > 0 ? `slippage +${escHtml(slippage)}` : 'sin slippage';
+      return `<td class="mono">$${escHtml(cost)}<span class="sub-val">${slipLabel}</span></td>`;
+    }
+
+    function updateChartMarketOptions(evals) {
+      const byMarket = new Map();
+      for (const e of (evals || [])) {
+        if (!e.condition_id || e.combined_cost === null) continue;
+        if (!byMarket.has(e.condition_id)) {
+          byMarket.set(e.condition_id, {
+            id: e.condition_id,
+            title: e.market_title || shortId(e.condition_id),
+            count: 0,
+          });
+        }
+        byMarket.get(e.condition_id).count += 1;
+      }
+      const options = Array.from(byMarket.values());
+      if (!options.length) return '';
+      const current = chartSelect.value;
+      const selectedId = byMarket.has(current) ? current : options[0].id;
+      chartSelect.innerHTML = options.map(o =>
+        `<option value="${escHtml(o.id)}"${o.id === selectedId ? ' selected' : ''}>${escHtml(o.title)} (${o.count} muestras)</option>`
+      ).join('');
+      return selectedId;
     }
 
     function renderCostChart(evals) {
       const box = document.getElementById('cost-chart-box');
-      const points = (evals || []).filter(e => e.combined_cost !== null).slice(0, 40).reverse();
+      const selectedId = updateChartMarketOptions(evals);
+      const points = (evals || [])
+        .filter(e => e.condition_id === selectedId && e.combined_cost !== null)
+        .slice(0, 50)
+        .reverse();
       if (points.length < 2) {
-        box.innerHTML = '<div class="notice">Se requieren al menos 2 evaluaciones válidas con precios para graficar.</div>';
+        box.innerHTML = '<div class="notice">Se requieren al menos 2 evaluaciones válidas del mercado seleccionado para graficar.</div>';
         return;
       }
-      const vals = points.map(p => Number(p.combined_cost)).concat([1.0]);
-      const minV = Math.min(...vals) - 0.005;
-      const maxV = Math.max(...vals) + 0.005;
-      const w = 800, h = 180, padX = 48, padY = 18;
-      const x = i => padX + (i / (points.length - 1)) * (w - padX * 1.4);
+      const vwapVals = points.map(p => Number(p.combined_cost));
+      const askVals = points.map(p => Number(p.best_ask_sum ?? p.combined_cost));
+      const allVals = vwapVals.concat(askVals, [1.0]);
+      const minV = Math.min(...allVals) - 0.004;
+      const maxV = Math.max(...allVals) + 0.004;
+      const w = 820, h = 185, padX = 52, padY = 18;
+      const x = i => padX + (i / (points.length - 1)) * (w - padX * 1.35);
       const y = v => h - padY - ((v - minV) / (maxV - minV || 1)) * (h - padY * 2);
-      const poly = points.map((p, i) => `${x(i).toFixed(1)},${y(Number(p.combined_cost)).toFixed(1)}`).join(' ');
+      const polyVwap = points.map((p, i) => `${x(i).toFixed(1)},${y(Number(p.combined_cost)).toFixed(1)}`).join(' ');
+      const polyAsk = points.map((p, i) => `${x(i).toFixed(1)},${y(Number(p.best_ask_sum ?? p.combined_cost)).toFixed(1)}`).join(' ');
       const yParity = y(1.0).toFixed(1);
       const latest = points[points.length - 1];
 
       box.innerHTML = `
         <svg class="chart-svg" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
-          <line x1="${padX}" y1="${yParity}" x2="${w - 16}" y2="${yParity}" stroke="#22c55e" stroke-dasharray="5,5" stroke-width="1.2" />
-          <text x="6" y="${Number(yParity) + 4}" fill="#22c55e" font-size="11" font-family="monospace">1.00</text>
-          <text x="6" y="${padY + 6}" fill="#93a4cc" font-size="11" font-family="monospace">${maxV.toFixed(3)}</text>
-          <text x="6" y="${h - padY}" fill="#93a4cc" font-size="11" font-family="monospace">${minV.toFixed(3)}</text>
-          <polyline fill="none" stroke="#3b82f6" stroke-width="2.2" points="${poly}" />
+          <line x1="${padX}" y1="${yParity}" x2="${w - 16}" y2="${yParity}" stroke="#22c55e" stroke-dasharray="5,5" stroke-width="1.3" />
+          <text x="6" y="${Number(yParity) + 4}" fill="#22c55e" font-size="11" font-family="monospace">$1.00</text>
+          <text x="6" y="${padY + 6}" fill="#93a4cc" font-size="11" font-family="monospace">$${maxV.toFixed(3)}</text>
+          <text x="6" y="${h - padY}" fill="#93a4cc" font-size="11" font-family="monospace">$${minV.toFixed(3)}</text>
+          <polyline fill="none" stroke="#f59e0b" stroke-dasharray="4,3" stroke-width="1.8" points="${polyAsk}" />
+          <polyline fill="none" stroke="#3b82f6" stroke-width="2.4" points="${polyVwap}" />
         </svg>
-        <small style="color:var(--muted)">Último punto: $${latest.combined_cost} USDC por par YES+NO (${latest.market_title || shortId(latest.condition_id)})</small>
+        <div class="chart-legend">
+          <span class="legend-item"><span class="legend-swatch" style="background:#3b82f6"></span>Costo real lote VWAP ($${escHtml(latest.combined_cost)})</span>
+          <span class="legend-item"><span class="legend-swatch" style="background:#f59e0b"></span>Suma Best Ask ($${escHtml(latest.best_ask_sum ?? latest.combined_cost)})</span>
+          <span class="legend-item"><span class="legend-swatch" style="background:#22c55e"></span>Umbral paridad ($1.0000)</span>
+        </div>
       `;
     }
+
+    chartSelect.addEventListener('change', () => {
+      if (lastHistory) renderCostChart(lastHistory.recent_evaluations);
+    });
 
     function renderRecentEvaluations() {
       const tbody = document.getElementById('recent-tbody');
@@ -400,7 +479,7 @@
         return true;
       });
       if (!rows.length) {
-        tbody.innerHTML = '<tr><td colspan="8" class="notice">No hay evaluaciones para el filtro seleccionado.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="9" class="notice">No hay evaluaciones para el filtro seleccionado.</td></tr>';
         return;
       }
       tbody.innerHTML = rows.map(ev => `
@@ -409,9 +488,10 @@
           ${marketCell(ev.market_title, ev.condition_id, ev.volume_24hr)}
           ${priceCell(ev.yes_best_ask, ev.yes_pct)}
           ${priceCell(ev.no_best_ask, ev.no_pct)}
-          ${sumCell(ev.combined_cost, ev.spread_vs_parity)}
+          ${askSumCell(ev.best_ask_sum)}
+          ${vwapCell(ev.combined_cost, ev.slippage)}
           <td class="mono">${fmtNum(ev.yes_depth, 0)} / ${fmtNum(ev.no_depth, 0)}</td>
-          <td class="mono ${ev.signal_positive ? 'pos' : 'neg'}">${fmtNum(ev.trading_margin, 2)}</td>
+          <td class="mono ${ev.signal_positive ? 'pos' : 'neg'}">$${fmtNum(ev.trading_margin, 2)}</td>
           <td>${statusPill(ev.status, ev.signal_positive)}</td>
         </tr>
       `).join('');
@@ -421,15 +501,17 @@
 
     document.getElementById('export-csv-btn').addEventListener('click', () => {
       if (!lastHistory || !lastHistory.recent_evaluations.length) return;
-      const cols = ['evaluated_at', 'condition_id', 'market_title', 'size', 'yes_best_ask', 'yes_pct', 'no_best_ask', 'no_pct', 'combined_cost', 'spread_vs_parity', 'total_fee', 'trading_margin', 'status'];
+      const cols = ['evaluated_at', 'condition_id', 'market_title', 'size', 'yes_best_ask', 'yes_pct', 'no_best_ask', 'no_pct', 'best_ask_sum', 'combined_cost', 'slippage', 'total_fee', 'trading_margin', 'status'];
       const lines = [cols.join(',')].concat(
         lastHistory.recent_evaluations.map(r => cols.map(c => JSON.stringify(r[c] ?? '')).join(','))
       );
       const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
+      a.href = url;
       a.download = 'finnet-evaluaciones.csv';
       a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
 
     async function loadLive() {
@@ -440,17 +522,49 @@
         const data = await res.json();
         const healthStatus = data.health_status || 'UNKNOWN';
         const isLive = healthStatus === 'LIVE';
-        document.getElementById('live-status').textContent = isLive ? 'EN VIVO' : healthStatus;
-        document.getElementById('live-count').textContent = String(data.markets.length);
-        document.getElementById('live-opps').textContent = data.opportunities_count !== null ? String(data.opportunities_count) : '0';
-        document.getElementById('live-best-cost').textContent = data.best_combined_cost ? '$' + data.best_combined_cost : '—';
-        document.getElementById('live-updated').textContent = 'Actualizado: ' + new Date().toLocaleTimeString() + (data.waiting_count ? ` · ${data.waiting_count} esperando tick` : '');
+        const isUnavailable = healthStatus === 'UNAVAILABLE';
 
-        badge.className = 'badge ' + (isLive ? 'live' : 'info');
-        badge.innerHTML = `<span class="dot"></span>${isLive ? 'LIVE · Conectado a Polymarket' : 'EN ESPERA DE TICKS'}`;
+        document.getElementById('live-status').textContent = isLive ? 'EN VIVO' : (isUnavailable ? 'NO DISPONIBLE' : 'PARCIAL');
+        document.getElementById('live-status-hint').textContent = isLive
+          ? 'Todos los libros sincronizados'
+          : (isUnavailable ? (data.error || 'Error de conexión') : `Estado Redis: ${healthStatus}`);
+
+        document.getElementById('live-count').textContent = String(data.markets.length);
+        document.getElementById('live-waiting-hint').textContent = data.waiting_count
+          ? `${data.waiting_count} esperando snapshot fresco`
+          : 'Libros listos';
+
+        if (data.opportunities_count !== null && data.opportunities_count !== undefined) {
+          document.getElementById('live-opps').textContent = String(data.opportunities_count);
+          document.getElementById('live-opps-hint').textContent = 'Verificadas contra PostgreSQL';
+        } else {
+          document.getElementById('live-opps').textContent = 'Sin confirmar';
+          document.getElementById('live-opps-hint').textContent = `${data.visible_signals_count || 0} positivas en vista parcial`;
+        }
+
+        document.getElementById('live-best-cost').textContent = data.best_combined_cost ? '$' + data.best_combined_cost : '—';
+        document.getElementById('live-best-ask-hint').textContent = data.best_ask_sum
+          ? `Menor Best Ask: $${data.best_ask_sum}`
+          : 'Sin cotización';
+
+        document.getElementById('live-updated').textContent = 'Actualizado: ' + new Date().toLocaleTimeString();
+
+        if (isLive) {
+          badge.className = 'badge live';
+          badge.innerHTML = '<span class="dot"></span>LIVE · Verificado en Redis y PostgreSQL';
+        } else if (isUnavailable) {
+          badge.className = 'badge err';
+          badge.innerHTML = `<span class="dot"></span>ERROR · ${escHtml(data.error || 'Servicio no disponible')}`;
+        } else {
+          badge.className = 'badge warn';
+          badge.innerHTML = `<span class="dot"></span>PARCIAL · ${data.markets.length} mercados activos`;
+        }
 
         if (!data.markets.length) {
-          tbody.innerHTML = '<tr><td colspan="9" class="notice">Esperando snapshots frescos desde Polymarket WebSocket...</td></tr>';
+          const msg = isUnavailable
+            ? `Infraestructura no disponible (${escHtml(data.error)}).`
+            : 'Esperando snapshots frescos desde Polymarket WebSocket...';
+          tbody.innerHTML = `<tr><td colspan="10" class="notice">${msg}</td></tr>`;
           return;
         }
 
@@ -459,9 +573,10 @@
             ${marketCell(m.market_title, m.condition_id, m.volume_24hr)}
             ${priceCell(m.yes_best_ask, m.yes_pct)}
             ${priceCell(m.no_best_ask, m.no_pct)}
-            ${sumCell(m.combined_cost, m.spread_vs_parity)}
+            ${askSumCell(m.best_ask_sum)}
+            ${vwapCell(m.combined_cost, m.slippage)}
             <td class="mono">${fmtNum(m.yes_depth, 0)} / ${fmtNum(m.no_depth, 0)}<span class="sub-val">lote ${fmtNum(m.size, 0)}</span></td>
-            <td class="mono">${m.total_fee !== null ? '$' + m.total_fee : '—'}</td>
+            <td class="mono">${m.total_fee !== null ? '$' + escHtml(m.total_fee) : '—'}</td>
             <td class="mono ${m.signal_positive ? 'pos' : 'neg'}">$${fmtNum(m.trading_margin, 2)}</td>
             <td>${statusPill(m.status, m.signal_positive)}</td>
             <td class="mono">${fmtTime(m.evaluated_at)}</td>
@@ -470,13 +585,13 @@
       } catch (err) {
         badge.className = 'badge err';
         badge.innerHTML = '<span class="dot"></span>Error de conexión';
-        tbody.innerHTML = '<tr><td colspan="9" class="notice">No se pudo consultar /api/live.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="10" class="notice">No se pudo consultar /api/live.</td></tr>';
       }
     }
 
     async function loadHistory() {
       try {
-        const res = await fetch('/api/history?limit=60');
+        const res = await fetch('/api/history?limit=120');
         const data = await res.json();
         lastHistory = data;
         if (data.error) return;
@@ -501,7 +616,7 @@
             return `
               <div class="bar-row">
                 <div>
-                  <span class="mono">${r.reason_code}</span> <small style="color:var(--muted)">(${r.status})</small>
+                  <span class="mono">${escHtml(r.reason_code)}</span> <small style="color:var(--muted)">(${escHtml(r.status)})</small>
                   <div class="bar-track"><div class="bar-fill" style="width:${pct}%"></div></div>
                 </div>
                 <span class="mono">${r.count} (${pct}%)</span>
@@ -512,13 +627,13 @@
 
         const sumBody = document.getElementById('summaries-tbody');
         if (!data.summaries.length) {
-          sumBody.innerHTML = '<tr><td colspan="4" class="notice">Aún no se cierra ninguna ventana de monitoreo.</td></tr>';
+          sumBody.innerHTML = '<tr><td colspan="4" class="notice">Primera ventana cerrándose (~60 s)...</td></tr>';
         } else {
           sumBody.innerHTML = data.summaries.map(s => `
             <tr>
               <td class="mono">${fmtTime(s.window_end)}</td>
-              <td class="mono">${s.valid_evaluations} / ${s.expected_attempts ?? '—'}</td>
-              <td class="mono">${s.positive_evaluations}</td>
+              <td class="mono">${escHtml(s.valid_evaluations)} / ${escHtml(s.expected_attempts ?? '—')}</td>
+              <td class="mono">${escHtml(s.positive_evaluations)}</td>
               <td class="mono">${s.coverage !== null ? (Number(s.coverage) * 100).toFixed(1) + '%' : 'Desconocida'}</td>
             </tr>
           `).join('');
@@ -533,11 +648,11 @@
               <td class="mono">${fmtTime(ep.started_at)}</td>
               ${marketCell(ep.market_title, ep.condition_id, null)}
               <td class="mono">${fmtNum(ep.size)}</td>
-              <td><span class="pill ${ep.status === 'ACTIVE' ? 'ok' : ''}">${ep.status}</span></td>
+              <td><span class="pill ${ep.status === 'ACTIVE' ? 'ok' : ''}">${escHtml(ep.status)}</span></td>
               <td class="mono pos">${fmtNum(ep.initial_trading_margin)}</td>
               <td class="mono">${fmtNum(ep.last_trading_margin)}</td>
               <td class="mono pos">${fmtNum(ep.max_trading_margin)}</td>
-              <td class="mono">${ep.end_reason || '—'}</td>
+              <td class="mono">${escHtml(ep.end_reason || '—')}</td>
             </tr>
           `).join('');
         }

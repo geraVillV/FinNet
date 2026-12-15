@@ -3,6 +3,8 @@ from decimal import Decimal, InvalidOperation
 import json
 import os
 from pathlib import Path
+import threading
+import time
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -16,15 +18,26 @@ from finnet.persistence import Persistence
 
 _TEMPLATE = Path(__file__).with_name('templates') / 'dashboard.html'
 _GAMMA_URL = 'https://gamma-api.polymarket.com/markets'
+_HIT_TTL_SECONDS = 600.0
+_MISS_TTL_SECONDS = 60.0
 
 
 def _decimal_or_none(value):
     if value is None:
         return None
     try:
-        return Decimal(str(value))
+        val = Decimal(str(value))
+        return val if val.is_finite() else None
     except (InvalidOperation, ValueError):
         return None
+
+
+def _best_ask_sum(payload):
+    yes_ask = _decimal_or_none(payload.get('yes_best_ask'))
+    no_ask = _decimal_or_none(payload.get('no_best_ask'))
+    if yes_ask is not None and no_ask is not None:
+        return (yes_ask + no_ask).quantize(Decimal('0.0001'))
+    return None
 
 
 def _combined_cost(payload):
@@ -33,11 +46,7 @@ def _combined_cost(payload):
     size = _decimal_or_none(payload.get('size'))
     if yes_cost is not None and no_cost is not None and size and size > 0:
         return ((yes_cost + no_cost) / size).quantize(Decimal('0.0001'))
-    yes_ask = _decimal_or_none(payload.get('yes_best_ask'))
-    no_ask = _decimal_or_none(payload.get('no_best_ask'))
-    if yes_ask is not None and no_ask is not None:
-        return (yes_ask + no_ask).quantize(Decimal('0.0001'))
-    return None
+    return _best_ask_sum(payload)
 
 
 def _pct_str(price):
@@ -61,8 +70,15 @@ def _spread_vs_parity(cost):
     return str((cost - Decimal('1')).quantize(Decimal('0.0001')))
 
 
+def _slippage(vwap_cost, ask_sum):
+    if vwap_cost is None or ask_sum is None:
+        return None
+    return str((vwap_cost - ask_sum).quantize(Decimal('0.0001')))
+
+
 def _format_live_market(payload, info=None):
     info = info or {}
+    ask_sum = _best_ask_sum(payload)
     cost = _combined_cost(payload)
     yes_ask = payload.get('yes_best_ask')
     no_ask = payload.get('no_best_ask')
@@ -76,7 +92,9 @@ def _format_live_market(payload, info=None):
         'no_best_ask': no_ask,
         'yes_pct': _pct_str(yes_ask),
         'no_pct': _pct_str(no_ask),
+        'best_ask_sum': str(ask_sum) if ask_sum is not None else None,
         'combined_cost': str(cost) if cost is not None else None,
+        'slippage': _slippage(cost, ask_sum),
         'spread_vs_parity': _spread_vs_parity(cost),
         'yes_depth': payload.get('yes_depth'),
         'no_depth': payload.get('no_depth'),
@@ -107,62 +125,83 @@ def _sort_key(item):
 
 
 class DashboardBackend:
-    """Capa de lectura desacoplada para consultar Redis (vivo) y PostgreSQL (historial)."""
+    """Capa de lectura desacoplada y segura entre hilos para Redis y PostgreSQL."""
 
-    def __init__(self, database_url=None, redis_url=None, *, redis_prefix='finnet', ttl_seconds=30, resolve_titles=True):
+    def __init__(self, database_url=None, redis_url=None, *, redis_prefix='finnet', ttl_seconds=30,
+                 resolve_titles=True, fetcher=None, clock=time.monotonic):
         self.database_url = database_url or os.environ.get('FINNET_DATABASE_URL') or os.environ.get('FINNET_TEST_DATABASE_URL')
         self.redis_url = redis_url or os.environ.get('FINNET_REDIS_URL') or os.environ.get('FINNET_TEST_REDIS_URL')
         self.redis_prefix = os.environ.get('FINNET_REDIS_PREFIX', redis_prefix)
         self.ttl_seconds = ttl_seconds
         self.resolve_titles = resolve_titles
-        self._db = None
+        self._fetcher = fetcher or self._fetch_gamma_market
+        self._clock = clock
+        self._local = threading.local()
         self._redis = None
+        self._redis_lock = threading.Lock()
+        self._cache_lock = threading.Lock()
         self._market_cache = {}
+
+    @staticmethod
+    def _fetch_gamma_market(condition_id):
+        url = _GAMMA_URL + '?' + urlencode({'condition_ids': condition_id})
+        req = Request(url, headers={'User-Agent': 'FinNet/1.0'})
+        with urlopen(req, timeout=1.5) as resp:
+            return json.loads(resp.read().decode('utf-8'))
 
     def _market_info(self, condition_id):
         if not self.resolve_titles or not condition_id:
             return {}
-        if condition_id in self._market_cache:
-            return self._market_cache[condition_id]
+        now = self._clock()
+        with self._cache_lock:
+            cached = self._market_cache.get(condition_id)
+            if cached is not None and cached[0] > now:
+                return cached[1]
+        info = {}
+        ttl = _MISS_TTL_SECONDS
         try:
-            url = _GAMMA_URL + '?' + urlencode({'condition_ids': condition_id})
-            req = Request(url, headers={'User-Agent': 'FinNet/1.0'})
-            with urlopen(req, timeout=1.5) as resp:
-                data = json.loads(resp.read().decode('utf-8'))
+            data = self._fetcher(condition_id)
             if isinstance(data, list) and data and isinstance(data[0], dict):
                 item = data[0]
+                title = item.get('question') or item.get('title')
                 info = {
-                    'title': item.get('question') or item.get('title'),
+                    'title': title,
                     'volume_24hr': item.get('volume24hr') or item.get('volumeNum'),
                     'liquidity': item.get('liquidityNum') or item.get('liquidity'),
                 }
-                self._market_cache[condition_id] = info
-                return info
+                if title:
+                    ttl = _HIT_TTL_SECONDS
         except Exception:
-            pass
-        return {}
+            info = {}
+        with self._cache_lock:
+            self._market_cache[condition_id] = (self._clock() + ttl, info)
+        return info
 
     def _get_db(self):
         if not self.database_url:
             raise RuntimeError('FINNET_DATABASE_URL no configurada')
-        if self._db is None or self._db.connection.closed:
-            self._db = Persistence(self.database_url)
-        return self._db
+        db = getattr(self._local, 'db', None)
+        if db is None or db.connection.closed:
+            db = Persistence(self.database_url)
+            self._local.db = db
+        return db
 
     def _get_redis(self):
         if not self.redis_url:
             raise RuntimeError('FINNET_REDIS_URL no configurada')
-        if self._redis is None:
-            self._redis = redis.Redis.from_url(self.redis_url, decode_responses=True)
-        return self._redis
+        with self._redis_lock:
+            if self._redis is None:
+                self._redis = redis.Redis.from_url(self.redis_url, decode_responses=True)
+            return self._redis
 
     def _reset_db(self):
-        if self._db is not None:
+        db = getattr(self._local, 'db', None)
+        if db is not None:
             try:
-                self._db.close()
+                db.close()
             except Exception:
                 pass
-            self._db = None
+            self._local.db = None
 
     def read_live(self):
         try:
@@ -194,11 +233,18 @@ class DashboardBackend:
             except LiveUnavailable as exc:
                 error = str(exc)
             best_cost = next((m['combined_cost'] for m in markets if m['combined_cost'] is not None), None)
+            best_ask_sum = min(
+                (m['best_ask_sum'] for m in markets if m['best_ask_sum'] is not None),
+                key=lambda x: Decimal(x),
+                default=None,
+            )
             return {
                 'health_status': health.get('status') if health else 'UNKNOWN',
                 'epoch': epoch,
                 'opportunities_count': opportunities_count,
+                'visible_signals_count': sum(1 for m in markets if m['signal_positive']),
                 'best_combined_cost': best_cost,
+                'best_ask_sum': best_ask_sum,
                 'waiting_count': waiting_count,
                 'markets': markets,
                 'error': error,
@@ -209,7 +255,9 @@ class DashboardBackend:
                 'health_status': 'UNAVAILABLE',
                 'epoch': None,
                 'opportunities_count': None,
+                'visible_signals_count': 0,
                 'best_combined_cost': None,
+                'best_ask_sum': None,
                 'waiting_count': 0,
                 'markets': [],
                 'error': str(exc),
@@ -327,8 +375,8 @@ def create_app(backend=None):
         return service.read_live()
 
     @app.get('/api/history')
-    def api_history(limit: int = 50):
-        bounded = max(1, min(limit, 200))
+    def api_history(limit: int = 120):
+        bounded = max(1, min(limit, 300))
         return service.read_history(limit=bounded)
 
     return app

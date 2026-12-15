@@ -9,7 +9,7 @@ services:
       - postgres_password
     volumes:
       - postgres_data:/var/lib/postgresql/data
-    networks: [backend, frontend]
+    networks: [backend]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U finnet -d finnet"]
       interval: 5s
@@ -20,7 +20,7 @@ services:
   redis:
     image: redis:7.4.12
     command: ["redis-server", "--save", "", "--appendonly", "no"]
-    networks: [backend, frontend]
+    networks: [backend]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s

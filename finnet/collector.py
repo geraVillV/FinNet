@@ -62,19 +62,12 @@ def discover_markets(max_markets=5):
     return selected
 
 
-def _refresh_one(gamma, pair, meta):
+def _fetch_fresh_metadata(gamma, pair):
     clob, ct = fetch('https://clob.polymarket.com/clob-markets/' + pair['condition_id'])
     yes, yt = fetch('https://clob.polymarket.com/book?' + urlencode({'token_id': pair['assets']['yes']}))
     no, nt = fetch('https://clob.polymarket.com/book?' + urlencode({'token_id': pair['assets']['no']}))
     fresh, _, _ = adapt_market(gamma, clob, min(ct, yt, nt), (yes, no))
-    meta.active = fresh.active
-    meta.closed = fresh.closed
-    meta.accepting_orders = fresh.accepting_orders
-    meta.enable_order_book = fresh.enable_order_book
-    meta.received_at = fresh.received_at
-    meta.minimum_order_usdc = fresh.minimum_order_usdc
-    meta.tick_size = fresh.tick_size
-    meta.minimum_order_shares = fresh.minimum_order_shares
+    return fresh
 
 
 async def _refresh_metadata(entries, stop_event, interval=30):
@@ -84,9 +77,33 @@ async def _refresh_metadata(entries, stop_event, interval=30):
             break
         for gamma, pair, meta in entries:
             try:
-                await asyncio.to_thread(_refresh_one, gamma, pair, meta)
+                fresh = await asyncio.to_thread(_fetch_fresh_metadata, gamma, pair)
+                # Mutar en el hilo del event loop para no competir con monitor.poll().
+                meta.active = fresh.active
+                meta.closed = fresh.closed
+                meta.accepting_orders = fresh.accepting_orders
+                meta.enable_order_book = fresh.enable_order_book
+                meta.received_at = fresh.received_at
+                meta.minimum_order_usdc = fresh.minimum_order_usdc
+                meta.tick_size = fresh.tick_size
+                meta.minimum_order_shares = fresh.minimum_order_shares
             except Exception:
                 pass
+
+
+async def _flush_periodic_summaries(collector, state, stop_event, window_seconds=60.0):
+    while not stop_event.is_set():
+        await asyncio.sleep(window_seconds)
+        if stop_event.is_set() or collector.stopped_at is not None or collector.pending is not None:
+            continue
+        now = collector.monitor.clock.time()
+        while now - state['cursor'] >= window_seconds:
+            end = state['cursor'] + window_seconds
+            if end <= now and collector.pending is None and collector.stopped_at is None:
+                collector.summaries(state['cursor'], end)
+                state['cursor'] = end
+            else:
+                break
 
 
 async def run_collector():
@@ -96,7 +113,8 @@ async def run_collector():
     interval = float(os.environ.get('FINNET_MONITOR_INTERVAL', '5'))
     ttl_seconds = float(os.environ.get('FINNET_REDIS_TTL', '30'))
     max_markets = int(os.environ.get('FINNET_MAX_MARKETS', '5'))
-    config_version = os.environ.get('FINNET_CONFIG_VERSION') or ('live-' + str(uuid4())[:8])
+    summary_window = float(os.environ.get('FINNET_SUMMARY_WINDOW', '60'))
+    pinned_config_version = os.environ.get('FINNET_CONFIG_VERSION')
 
     db = Persistence(dsn)
     db.migrate()
@@ -118,7 +136,15 @@ async def run_collector():
 
     try:
         while not stop_event.is_set():
-            selected = await asyncio.to_thread(discover_markets, max_markets)
+            try:
+                selected = await asyncio.to_thread(discover_markets, max_markets)
+            except Exception:
+                if stop_event.is_set():
+                    break
+                await asyncio.sleep(5)
+                continue
+
+            config_version = pinned_config_version or ('live-' + str(uuid4())[:8])
             size = max(item[4] for item in selected)
             books = []
             refresh_entries = []
@@ -138,6 +164,7 @@ async def run_collector():
                 threshold=Decimal(0),
             )
             collector = DurableMonitor(monitor, db, pending_reconciled=True, live_state=live_state)
+            summary_state = {'cursor': collector.monitor.start_utc}
             streams = [
                 MarketStream(book, max_attempts=3, on_disconnect=collector.disconnected)
                 for book, _, _ in books
@@ -145,6 +172,9 @@ async def run_collector():
             stream_tasks = [asyncio.create_task(s.run()) for s in streams]
             monitor_task = asyncio.create_task(collector.run())
             refresh_task = asyncio.create_task(_refresh_metadata(refresh_entries, stop_event))
+            summary_task = asyncio.create_task(
+                _flush_periodic_summaries(collector, summary_state, stop_event, window_seconds=summary_window)
+            )
             stop_task = asyncio.create_task(stop_event.wait())
             try:
                 done, _ = await asyncio.wait(
@@ -154,12 +184,15 @@ async def run_collector():
                 if stop_task in done:
                     break
             finally:
-                for task in (*stream_tasks, monitor_task, refresh_task, stop_task):
+                for task in (*stream_tasks, monitor_task, refresh_task, summary_task, stop_task):
                     if not task.done():
                         task.cancel()
-                await asyncio.gather(*stream_tasks, monitor_task, refresh_task, stop_task, return_exceptions=True)
-                if collector.stopped_at:
-                    collector.summaries(collector.monitor.start_utc, collector.stopped_at)
+                await asyncio.gather(
+                    *stream_tasks, monitor_task, refresh_task, summary_task, stop_task,
+                    return_exceptions=True,
+                )
+                if collector.stopped_at and collector.pending is None and collector.stopped_at > summary_state['cursor']:
+                    collector.summaries(summary_state['cursor'], collector.stopped_at)
             if not stop_event.is_set():
                 await asyncio.sleep(5)
     finally:
