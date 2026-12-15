@@ -4,6 +4,7 @@ from decimal import Decimal, ROUND_CEILING
 import os
 import signal
 from urllib.parse import urlencode
+from uuid import uuid4
 
 import redis
 
@@ -95,7 +96,7 @@ async def run_collector():
     interval = float(os.environ.get('FINNET_MONITOR_INTERVAL', '5'))
     ttl_seconds = float(os.environ.get('FINNET_REDIS_TTL', '30'))
     max_markets = int(os.environ.get('FINNET_MAX_MARKETS', '5'))
-    config_version = os.environ.get('FINNET_CONFIG_VERSION', 'live-v1')
+    config_version = os.environ.get('FINNET_CONFIG_VERSION') or ('live-' + str(uuid4())[:8])
 
     db = Persistence(dsn)
     db.migrate()
@@ -126,7 +127,7 @@ async def run_collector():
                 books.append((book, meta, fees))
                 refresh_entries.append((gamma, pair, meta))
 
-            config = EvaluationConfig(5, 5, 5, 1, 60, Decimal(0), None)
+            config = EvaluationConfig(30, 30, 30, 2, 60, Decimal(0), None)
             monitor = Monitor(
                 books,
                 (size,),

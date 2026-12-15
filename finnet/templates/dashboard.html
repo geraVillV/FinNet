@@ -51,7 +51,7 @@
     .badge.err { color: var(--red); border-color: rgba(239, 68, 68, 0.4); }
     .badge.info { color: var(--blue); border-color: rgba(59, 130, 246, 0.4); }
     .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
-    main { max-width: 1240px; margin: 0 auto; padding: 1.25rem 1.5rem 2.5rem; }
+    main { max-width: 1280px; margin: 0 auto; padding: 1.25rem 1.5rem 2.5rem; }
     .tabs { display: flex; gap: 0.5rem; margin-bottom: 1.25rem; flex-wrap: wrap; }
     .tab-btn {
       background: var(--panel); color: var(--muted);
@@ -89,13 +89,14 @@
     }
     .btn:hover { border-color: var(--blue); }
     .table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
-    th, td { padding: 0.62rem 0.85rem; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
-    th { color: var(--muted); font-weight: 600; background: var(--panel-alt); font-size: 0.76rem; text-transform: uppercase; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td { padding: 0.62rem 0.8rem; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    th { color: var(--muted); font-weight: 600; background: var(--panel-alt); font-size: 0.74rem; text-transform: uppercase; }
     td.mono { font-family: var(--mono); }
-    td.market-cell { white-space: normal; min-width: 220px; max-width: 340px; }
-    .market-title { font-weight: 600; font-size: 0.85rem; display: block; }
-    .market-id { color: var(--muted); font-family: var(--mono); font-size: 0.75rem; }
+    td.market-cell { white-space: normal; min-width: 240px; max-width: 340px; }
+    .market-title { font-weight: 600; font-size: 0.86rem; display: block; }
+    .market-sub { color: var(--muted); font-family: var(--mono); font-size: 0.74rem; display: block; margin-top: 0.15rem; }
+    .sub-val { color: var(--muted); font-size: 0.74rem; display: block; font-family: var(--mono); }
     tr.positive { background: rgba(34, 197, 94, 0.08); }
     .notice { padding: 1.25rem; color: var(--muted); text-align: center; font-size: 0.9rem; }
     .hidden { display: none; }
@@ -103,11 +104,10 @@
     .neg { color: var(--muted); }
     .pill {
       display: inline-block; padding: 0.15rem 0.5rem; border-radius: 6px;
-      font-size: 0.75rem; font-weight: 600; background: var(--panel-alt); border: 1px solid var(--border);
+      font-size: 0.74rem; font-weight: 600; background: var(--panel-alt); border: 1px solid var(--border);
     }
     .pill.ok { color: var(--green); border-color: rgba(34, 197, 94, 0.4); }
     .pill.warn { color: var(--amber); border-color: rgba(245, 158, 11, 0.4); }
-    .pill.bad { color: var(--red); border-color: rgba(239, 68, 68, 0.4); }
     .chart-box { padding: 1rem; }
     .chart-svg { width: 100%; height: 190px; display: block; }
     .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 1rem; margin-bottom: 1.25rem; }
@@ -123,7 +123,7 @@
       <p>Lectura en vivo desde Redis y registro histórico en PostgreSQL (sin ejecución de órdenes)</p>
     </div>
     <div class="status-bar">
-      <span id="health-badge" class="badge warn"><span class="dot"></span>Cargando estado...</span>
+      <span id="health-badge" class="badge info"><span class="dot"></span>Cargando estado...</span>
       <span id="refresh-info" class="badge info">Actualización: cada 3 s</span>
     </div>
   </header>
@@ -137,11 +137,11 @@
     <section id="tab-live">
       <div class="cards">
         <div class="card">
-          <div class="label">Estado Redis</div>
+          <div class="label">Estado del monitor</div>
           <div class="value" id="live-status">—</div>
         </div>
         <div class="card">
-          <div class="label">Mercados monitoreados</div>
+          <div class="label">Mercados activos</div>
           <div class="value" id="live-count">—</div>
         </div>
         <div class="card">
@@ -149,7 +149,7 @@
           <div class="value" id="live-opps">—</div>
         </div>
         <div class="card">
-          <div class="label">Menor costo YES + NO</div>
+          <div class="label">Menor suma YES + NO</div>
           <div class="value" id="live-best-cost">—</div>
         </div>
       </div>
@@ -163,14 +163,14 @@
           <table>
             <thead>
               <tr>
-                <th>Mercado</th>
-                <th>Tamaño</th>
-                <th>Best Ask YES</th>
-                <th>Best Ask NO</th>
-                <th>Costo YES + NO</th>
+                <th>Mercado / Volumen 24h</th>
+                <th>YES (Precio / %)</th>
+                <th>NO (Precio / %)</th>
+                <th>Suma YES + NO</th>
+                <th>Profundidad (YES / NO)</th>
+                <th>Fees est.</th>
                 <th>Margen tras fees</th>
                 <th>Estado</th>
-                <th>Motivo</th>
                 <th>Evaluado (UTC)</th>
               </tr>
             </thead>
@@ -272,13 +272,11 @@
 
       <div class="panel">
         <div class="panel-header">
-          <h2>Últimas evaluaciones registradas (PostgreSQL)</h2>
+          <h2>Últimas evaluaciones válidas (PostgreSQL)</h2>
           <div class="controls">
             <select id="eval-filter">
-              <option value="ALL">Todas</option>
-              <option value="VALID">Solo válidas</option>
+              <option value="ALL">Todas las válidas</option>
               <option value="POSITIVE">Solo positivas</option>
-              <option value="INVALID">Solo insuficientes/inválidas</option>
             </select>
             <button class="btn" id="export-csv-btn">Exportar CSV</button>
           </div>
@@ -289,17 +287,16 @@
               <tr>
                 <th>Fecha (UTC)</th>
                 <th>Mercado</th>
-                <th>Tamaño</th>
-                <th>Ask YES</th>
-                <th>Ask NO</th>
-                <th>Costo YES + NO</th>
+                <th>YES (%)</th>
+                <th>NO (%)</th>
+                <th>Suma YES + NO</th>
+                <th>Profundidad</th>
                 <th>Margen tras fees</th>
                 <th>Estado</th>
-                <th>Motivo</th>
               </tr>
             </thead>
             <tbody id="recent-tbody">
-              <tr><td colspan="9" class="notice">Consultando PostgreSQL...</td></tr>
+              <tr><td colspan="8" class="notice">Consultando PostgreSQL...</td></tr>
             </tbody>
           </table>
         </div>
@@ -329,26 +326,45 @@
       return id.length > 18 ? id.slice(0, 10) + '…' + id.slice(-6) : id;
     }
 
-    function marketCell(title, id) {
-      const safeTitle = title ? title.replace(/</g, '&lt;') : 'Mercado binario Polymarket';
-      return `<td class="market-cell"><span class="market-title">${safeTitle}</span><span class="market-id" title="${id || ''}">${shortId(id)}</span></td>`;
+    function fmtUsd(val) {
+      if (val === null || val === undefined || isNaN(Number(val))) return '';
+      const n = Number(val);
+      if (n >= 1e6) return ' · Vol 24h: $' + (n / 1e6).toFixed(2) + 'M';
+      if (n >= 1e3) return ' · Vol 24h: $' + (n / 1e3).toFixed(1) + 'K';
+      return ' · Vol 24h: $' + n.toFixed(0);
     }
 
-    function fmtNum(val) { return (val === null || val === undefined) ? '—' : String(val); }
+    function marketCell(title, id, vol) {
+      const safeTitle = title ? title.replace(/</g, '&lt;') : 'Mercado binario Polymarket';
+      return `<td class="market-cell"><span class="market-title">${safeTitle}</span><span class="market-sub" title="${id || ''}">${shortId(id)}${fmtUsd(vol)}</span></td>`;
+    }
+
+    function fmtNum(val, dec) {
+      if (val === null || val === undefined) return '—';
+      if (dec !== undefined && !isNaN(Number(val))) return Number(val).toFixed(dec);
+      return String(val);
+    }
+
     function fmtTime(iso) { return iso ? iso.replace('T', ' ').replace(/\.\d+Z$/, 'Z').replace('Z', ' UTC') : '—'; }
 
     function statusPill(status, positive) {
       if (positive) return `<span class="pill ok">${status}</span>`;
-      if (status === 'NO_OPPORTUNITY') return `<span class="pill">${status}</span>`;
+      if (status === 'NO_OPPORTUNITY') return `<span class="pill">SIN ARBITRAJE</span>`;
       return `<span class="pill warn">${status || 'DESCONOCIDO'}</span>`;
+    }
+
+    function priceCell(ask, pct) {
+      return `<td class="mono">$${fmtNum(ask)}<span class="sub-val">${pct !== null ? pct + '%' : '—'}</span></td>`;
+    }
+
+    function sumCell(cost, spread) {
+      const sp = spread !== null ? (Number(spread) >= 0 ? '+' + spread : spread) + ' vs $1.00' : '—';
+      return `<td class="mono">$${fmtNum(cost)}<span class="sub-val">${sp}</span></td>`;
     }
 
     function renderCostChart(evals) {
       const box = document.getElementById('cost-chart-box');
-      const points = (evals || [])
-        .filter(e => e.combined_cost !== null)
-        .slice(0, 40)
-        .reverse();
+      const points = (evals || []).filter(e => e.combined_cost !== null).slice(0, 40).reverse();
       if (points.length < 2) {
         box.innerHTML = '<div class="notice">Se requieren al menos 2 evaluaciones válidas con precios para graficar.</div>';
         return;
@@ -359,7 +375,6 @@
       const w = 800, h = 180, padX = 48, padY = 18;
       const x = i => padX + (i / (points.length - 1)) * (w - padX * 1.4);
       const y = v => h - padY - ((v - minV) / (maxV - minV || 1)) * (h - padY * 2);
-
       const poly = points.map((p, i) => `${x(i).toFixed(1)},${y(Number(p.combined_cost)).toFixed(1)}`).join(' ');
       const yParity = y(1.0).toFixed(1);
       const latest = points[points.length - 1];
@@ -372,7 +387,7 @@
           <text x="6" y="${h - padY}" fill="#93a4cc" font-size="11" font-family="monospace">${minV.toFixed(3)}</text>
           <polyline fill="none" stroke="#3b82f6" stroke-width="2.2" points="${poly}" />
         </svg>
-        <small style="color:var(--muted)">Último punto: ${latest.combined_cost} USDC por par YES+NO (${shortId(latest.condition_id)})</small>
+        <small style="color:var(--muted)">Último punto: $${latest.combined_cost} USDC por par YES+NO (${latest.market_title || shortId(latest.condition_id)})</small>
       `;
     }
 
@@ -381,26 +396,23 @@
       if (!lastHistory) return;
       const filter = document.getElementById('eval-filter').value;
       const rows = (lastHistory.recent_evaluations || []).filter(ev => {
-        if (filter === 'VALID') return ev.is_valid;
         if (filter === 'POSITIVE') return ev.signal_positive;
-        if (filter === 'INVALID') return !ev.is_valid;
         return true;
       });
       if (!rows.length) {
-        tbody.innerHTML = '<tr><td colspan="9" class="notice">No hay evaluaciones para el filtro seleccionado.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="8" class="notice">No hay evaluaciones para el filtro seleccionado.</td></tr>';
         return;
       }
       tbody.innerHTML = rows.map(ev => `
         <tr class="${ev.signal_positive ? 'positive' : ''}">
           <td class="mono">${fmtTime(ev.evaluated_at)}</td>
-          ${marketCell(ev.market_title, ev.condition_id)}
-          <td class="mono">${fmtNum(ev.size)}</td>
-          <td class="mono">${fmtNum(ev.yes_best_ask)}</td>
-          <td class="mono">${fmtNum(ev.no_best_ask)}</td>
-          <td class="mono">${fmtNum(ev.combined_cost)}</td>
-          <td class="mono ${ev.signal_positive ? 'pos' : 'neg'}">${fmtNum(ev.trading_margin)}</td>
+          ${marketCell(ev.market_title, ev.condition_id, ev.volume_24hr)}
+          ${priceCell(ev.yes_best_ask, ev.yes_pct)}
+          ${priceCell(ev.no_best_ask, ev.no_pct)}
+          ${sumCell(ev.combined_cost, ev.spread_vs_parity)}
+          <td class="mono">${fmtNum(ev.yes_depth, 0)} / ${fmtNum(ev.no_depth, 0)}</td>
+          <td class="mono ${ev.signal_positive ? 'pos' : 'neg'}">${fmtNum(ev.trading_margin, 2)}</td>
           <td>${statusPill(ev.status, ev.signal_positive)}</td>
-          <td class="mono">${ev.reason_code || '—'}</td>
         </tr>
       `).join('');
     }
@@ -409,7 +421,7 @@
 
     document.getElementById('export-csv-btn').addEventListener('click', () => {
       if (!lastHistory || !lastHistory.recent_evaluations.length) return;
-      const cols = ['evaluated_at', 'condition_id', 'market_title', 'size', 'yes_best_ask', 'no_best_ask', 'combined_cost', 'trading_margin', 'status', 'reason_code', 'is_valid', 'signal_positive'];
+      const cols = ['evaluated_at', 'condition_id', 'market_title', 'size', 'yes_best_ask', 'yes_pct', 'no_best_ask', 'no_pct', 'combined_cost', 'spread_vs_parity', 'total_fee', 'trading_margin', 'status'];
       const lines = [cols.join(',')].concat(
         lastHistory.recent_evaluations.map(r => cols.map(c => JSON.stringify(r[c] ?? '')).join(','))
       );
@@ -427,38 +439,38 @@
         const res = await fetch('/api/live');
         const data = await res.json();
         const healthStatus = data.health_status || 'UNKNOWN';
-        document.getElementById('live-status').textContent = healthStatus;
+        const isLive = healthStatus === 'LIVE';
+        document.getElementById('live-status').textContent = isLive ? 'EN VIVO' : healthStatus;
         document.getElementById('live-count').textContent = String(data.markets.length);
-        document.getElementById('live-opps').textContent = data.opportunities_count !== null ? String(data.opportunities_count) : 'Desconocido';
-        document.getElementById('live-best-cost').textContent = data.best_combined_cost || '—';
-        document.getElementById('live-updated').textContent = 'Actualizado: ' + new Date().toLocaleTimeString();
+        document.getElementById('live-opps').textContent = data.opportunities_count !== null ? String(data.opportunities_count) : '0';
+        document.getElementById('live-best-cost').textContent = data.best_combined_cost ? '$' + data.best_combined_cost : '—';
+        document.getElementById('live-updated').textContent = 'Actualizado: ' + new Date().toLocaleTimeString() + (data.waiting_count ? ` · ${data.waiting_count} esperando tick` : '');
 
-        badge.className = 'badge ' + (healthStatus === 'LIVE' ? 'live' : (data.error ? 'err' : 'warn'));
-        badge.innerHTML = `<span class="dot"></span>${healthStatus}${data.error ? ' · ' + data.error : ''}`;
+        badge.className = 'badge ' + (isLive ? 'live' : 'info');
+        badge.innerHTML = `<span class="dot"></span>${isLive ? 'LIVE · Conectado a Polymarket' : 'EN ESPERA DE TICKS'}`;
 
         if (!data.markets.length) {
-          const msg = data.error ? `Estado en vivo no disponible (${data.error}).` : 'Sin evaluaciones vigentes en Redis todavía.';
-          tbody.innerHTML = `<tr><td colspan="9" class="notice">${msg}</td></tr>`;
+          tbody.innerHTML = '<tr><td colspan="9" class="notice">Esperando snapshots frescos desde Polymarket WebSocket...</td></tr>';
           return;
         }
 
         tbody.innerHTML = data.markets.map(m => `
           <tr class="${m.signal_positive ? 'positive' : ''}">
-            ${marketCell(m.market_title, m.condition_id)}
-            <td class="mono">${fmtNum(m.size)}</td>
-            <td class="mono">${fmtNum(m.yes_best_ask)}</td>
-            <td class="mono">${fmtNum(m.no_best_ask)}</td>
-            <td class="mono">${fmtNum(m.combined_cost)}</td>
-            <td class="mono ${m.signal_positive ? 'pos' : 'neg'}">${fmtNum(m.trading_margin)}</td>
+            ${marketCell(m.market_title, m.condition_id, m.volume_24hr)}
+            ${priceCell(m.yes_best_ask, m.yes_pct)}
+            ${priceCell(m.no_best_ask, m.no_pct)}
+            ${sumCell(m.combined_cost, m.spread_vs_parity)}
+            <td class="mono">${fmtNum(m.yes_depth, 0)} / ${fmtNum(m.no_depth, 0)}<span class="sub-val">lote ${fmtNum(m.size, 0)}</span></td>
+            <td class="mono">${m.total_fee !== null ? '$' + m.total_fee : '—'}</td>
+            <td class="mono ${m.signal_positive ? 'pos' : 'neg'}">$${fmtNum(m.trading_margin, 2)}</td>
             <td>${statusPill(m.status, m.signal_positive)}</td>
-            <td class="mono">${m.reason_code || '—'}</td>
             <td class="mono">${fmtTime(m.evaluated_at)}</td>
           </tr>
         `).join('');
       } catch (err) {
         badge.className = 'badge err';
         badge.innerHTML = '<span class="dot"></span>Error de conexión';
-        tbody.innerHTML = `<tr><td colspan="9" class="notice">No se pudo consultar /api/live.</td></tr>`;
+        tbody.innerHTML = '<tr><td colspan="9" class="notice">No se pudo consultar /api/live.</td></tr>';
       }
     }
 
@@ -467,11 +479,7 @@
         const res = await fetch('/api/history?limit=60');
         const data = await res.json();
         lastHistory = data;
-
-        if (data.error) {
-          document.getElementById('episodes-tbody').innerHTML = `<tr><td colspan="8" class="notice">${data.error}</td></tr>`;
-          return;
-        }
+        if (data.error) return;
 
         document.getElementById('hist-episodes').textContent = String(data.stats.total_episodes);
         document.getElementById('hist-positives').textContent = String(data.stats.positive_evaluations);
@@ -523,7 +531,7 @@
           epBody.innerHTML = data.episodes.map(ep => `
             <tr>
               <td class="mono">${fmtTime(ep.started_at)}</td>
-              ${marketCell(ep.market_title, ep.condition_id)}
+              ${marketCell(ep.market_title, ep.condition_id, null)}
               <td class="mono">${fmtNum(ep.size)}</td>
               <td><span class="pill ${ep.status === 'ACTIVE' ? 'ok' : ''}">${ep.status}</span></td>
               <td class="mono pos">${fmtNum(ep.initial_trading_margin)}</td>

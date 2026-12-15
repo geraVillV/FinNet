@@ -40,35 +40,47 @@ def _combined_cost(payload):
     return None
 
 
-def _format_live_market(payload, title=None):
-    cost = _combined_cost(payload)
-    return {
-        'condition_id': payload.get('condition_id'),
-        'market_title': title,
-        'size': payload.get('size'),
-        'yes_best_ask': payload.get('yes_best_ask'),
-        'no_best_ask': payload.get('no_best_ask'),
-        'combined_cost': str(cost) if cost is not None else None,
-        'trading_margin': payload.get('trading_margin'),
-        'status': payload.get('status'),
-        'reason_code': payload.get('reason_code'),
-        'signal_positive': bool(payload.get('signal_positive')),
-        'evaluated_at': payload.get('evaluated_at'),
-    }
+def _pct_str(price):
+    val = _decimal_or_none(price)
+    if val is None:
+        return None
+    return str((val * Decimal(100)).quantize(Decimal('0.1')))
 
 
-def _format_eval_row(payload, title=None):
+def _total_fee(payload):
+    yf = _decimal_or_none(payload.get('yes_fee'))
+    nf = _decimal_or_none(payload.get('no_fee'))
+    if yf is None or nf is None:
+        return None
+    return str((yf + nf).quantize(Decimal('0.0001')))
+
+
+def _spread_vs_parity(cost):
+    if cost is None:
+        return None
+    return str((cost - Decimal('1')).quantize(Decimal('0.0001')))
+
+
+def _format_live_market(payload, info=None):
+    info = info or {}
     cost = _combined_cost(payload)
+    yes_ask = payload.get('yes_best_ask')
+    no_ask = payload.get('no_best_ask')
     return {
-        'evaluation_id': payload.get('evaluation_id'),
         'condition_id': payload.get('condition_id'),
-        'market_title': title,
+        'market_title': info.get('title'),
+        'volume_24hr': info.get('volume_24hr'),
+        'liquidity': info.get('liquidity'),
         'size': payload.get('size'),
-        'yes_best_ask': payload.get('yes_best_ask'),
-        'no_best_ask': payload.get('no_best_ask'),
+        'yes_best_ask': yes_ask,
+        'no_best_ask': no_ask,
+        'yes_pct': _pct_str(yes_ask),
+        'no_pct': _pct_str(no_ask),
         'combined_cost': str(cost) if cost is not None else None,
-        'yes_cost': payload.get('yes_cost'),
-        'no_cost': payload.get('no_cost'),
+        'spread_vs_parity': _spread_vs_parity(cost),
+        'yes_depth': payload.get('yes_depth'),
+        'no_depth': payload.get('no_depth'),
+        'total_fee': _total_fee(payload),
         'gross_margin': payload.get('gross_margin'),
         'trading_margin': payload.get('trading_margin'),
         'status': payload.get('status'),
@@ -77,6 +89,16 @@ def _format_eval_row(payload, title=None):
         'signal_positive': bool(payload.get('signal_positive')),
         'evaluated_at': payload.get('evaluated_at'),
     }
+
+
+def _format_eval_row(payload, info=None):
+    row = _format_live_market(payload, info=info)
+    row.update({
+        'evaluation_id': payload.get('evaluation_id'),
+        'yes_cost': payload.get('yes_cost'),
+        'no_cost': payload.get('no_cost'),
+    })
+    return row
 
 
 def _sort_key(item):
@@ -95,26 +117,30 @@ class DashboardBackend:
         self.resolve_titles = resolve_titles
         self._db = None
         self._redis = None
-        self._titles = {}
+        self._market_cache = {}
 
-    def _market_title(self, condition_id):
+    def _market_info(self, condition_id):
         if not self.resolve_titles or not condition_id:
-            return None
-        if condition_id in self._titles:
-            return self._titles[condition_id]
-        title = None
+            return {}
+        if condition_id in self._market_cache:
+            return self._market_cache[condition_id]
         try:
             url = _GAMMA_URL + '?' + urlencode({'condition_ids': condition_id})
             req = Request(url, headers={'User-Agent': 'FinNet/1.0'})
             with urlopen(req, timeout=1.5) as resp:
                 data = json.loads(resp.read().decode('utf-8'))
             if isinstance(data, list) and data and isinstance(data[0], dict):
-                title = data[0].get('question') or data[0].get('title')
+                item = data[0]
+                info = {
+                    'title': item.get('question') or item.get('title'),
+                    'volume_24hr': item.get('volume24hr') or item.get('volumeNum'),
+                    'liquidity': item.get('liquidityNum') or item.get('liquidity'),
+                }
+                self._market_cache[condition_id] = info
+                return info
         except Exception:
-            return None
-        if title:
-            self._titles[condition_id] = title
-        return title
+            pass
+        return {}
 
     def _get_db(self):
         if not self.database_url:
@@ -146,6 +172,7 @@ class DashboardBackend:
             health = live.health()
             epoch = client.get(f'{self.redis_prefix}:epoch')
             markets = []
+            waiting_count = 0
             if epoch:
                 for key in client.scan_iter(f'{self.redis_prefix}:evaluation:*'):
                     raw = client.get(key)
@@ -154,8 +181,11 @@ class DashboardBackend:
                     doc = json.loads(raw)
                     if doc.get('epoch') == epoch and isinstance(doc.get('data'), dict):
                         payload = doc['data']
-                        title = self._market_title(payload.get('condition_id'))
-                        markets.append(_format_live_market(payload, title=title))
+                        if payload.get('yes_best_ask') is None or payload.get('no_best_ask') is None:
+                            waiting_count += 1
+                            continue
+                        info = self._market_info(payload.get('condition_id'))
+                        markets.append(_format_live_market(payload, info=info))
             markets.sort(key=_sort_key)
             opportunities_count = None
             error = None
@@ -169,6 +199,7 @@ class DashboardBackend:
                 'epoch': epoch,
                 'opportunities_count': opportunities_count,
                 'best_combined_cost': best_cost,
+                'waiting_count': waiting_count,
                 'markets': markets,
                 'error': error,
             }
@@ -179,6 +210,7 @@ class DashboardBackend:
                 'epoch': None,
                 'opportunities_count': None,
                 'best_combined_cost': None,
+                'waiting_count': 0,
                 'markets': [],
                 'error': str(exc),
             }
@@ -200,6 +232,7 @@ class DashboardBackend:
             ).fetchall()
             recent_rows = conn.execute(
                 '''SELECT payload FROM finnet_evaluations
+                   WHERE (payload->>'is_valid')::boolean IS TRUE
                    ORDER BY evaluated_at DESC, evaluation_id DESC LIMIT %s''',
                 (limit,),
             ).fetchall()
@@ -227,15 +260,15 @@ class DashboardBackend:
             episodes = []
             for (ep,) in episodes_rows:
                 item = dict(ep)
-                item['market_title'] = self._market_title(ep.get('condition_id'))
+                item['market_title'] = self._market_info(ep.get('condition_id')).get('title')
                 episodes.append(item)
 
             positive_evaluations = [
-                _format_eval_row(row[0], title=self._market_title(row[0].get('condition_id')))
+                _format_eval_row(row[0], info=self._market_info(row[0].get('condition_id')))
                 for row in positive_rows
             ]
             recent_evaluations = [
-                _format_eval_row(row[0], title=self._market_title(row[0].get('condition_id')))
+                _format_eval_row(row[0], info=self._market_info(row[0].get('condition_id')))
                 for row in recent_rows
             ]
             summaries = [row[0] for row in summary_rows]
