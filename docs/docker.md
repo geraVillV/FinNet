@@ -1,16 +1,49 @@
 # Infraestructura Docker
 
-Docker Engine y Docker Compose son necesarios. La configuración usa las imágenes PostgreSQL 17.11, Redis 7.4.12 y Python 3.12.14 slim. PostgreSQL y Redis están en una red interna sin puertos publicados. PostgreSQL conserva su información en un volumen de Docker; Redis es efímero y no tiene volumen. La imagen de FinNet ejecuta únicamente un experimento observacional acotado y tiene acceso saliente a las API públicas. No es un monitor continuo ni realiza operaciones financieras. El futuro servicio podrá reutilizar las redes, secretos y dependencias, reemplazando el entrypoint y el comando del experimento.
+FinNet utiliza Docker Engine y Docker Compose para ejecutar un recolector observacional continuo y un dashboard de solo lectura. También se necesita OpenSSL e internet para descargar las imágenes, instalar dependencias y consultar las API públicas de Polymarket. No se necesitan credenciales de trading ni se envían órdenes.
 
-## Configuración y ejecución
+## Servicios
 
-1. Crear un archivo privado con una contraseña PostgreSQL generada localmente, fuera del repositorio, con permisos de lectura solo para su propietario. No usar una contraseña real de otro servicio. La contraseña se usa para la base local y no para Polymarket.
-2. Copiar `.env.example` a `.env` y sustituir la ruta por la ruta absoluta al archivo de contraseña. `.env` está excluido de Git. El archivo de contraseña también debe permanecer fuera del contexto de construcción y de Git.
-3. Ejecutar `docker compose up -d --wait postgres redis` para iniciar las dependencias y comprobar sus healthchecks. Ejecutar `docker compose --profile experiment run --rm finnet` para construir, si es necesario, y ejecutar el experimento durante 20 segundos. La primera ejecución requiere conectividad para descargar imágenes y paquetes; el experimento requiere acceso público a Polymarket.
-4. Consultar `docker compose ps` y `docker compose logs postgres redis`. Detener con `docker compose stop`; reanudar con `docker compose up -d --wait postgres redis`. `docker compose down` elimina contenedores y redes pero conserva el volumen. No utilizar `down -v` si se desea conservar el historial.
+- `postgres`: PostgreSQL 17.11, con volumen persistente para evaluaciones, episodios y resúmenes.
+- `redis`: Redis 7.4.12, con proyección temporal del estado en vivo, sin volumen.
+- `collector`: descubre mercados binarios, sigue libros mediante CLOB WebSocket y publica las evaluaciones en PostgreSQL y Redis.
+- `web`: backend FastAPI y dashboard en `http://localhost:8000/`; lee Redis para la vista en vivo y PostgreSQL para historial y series.
+- `finnet`: experimento observacional acotado, disponible mediante el perfil `experiment`.
 
-El experimento inicializa y valida el esquema usando el mecanismo existente y guarda datos observados en PostgreSQL. Las claves Redis de esta prueba usan un prefijo propio y expiran; no acreditan la recuperación de un servicio continuo. Los valores y las señales son observacionales y no acreditan rentabilidad ejecutable. La conexión a las API puede fallar o no ofrecer un mercado elegible; eso no implica por sí mismo que PostgreSQL o Redis hayan fallado.
+PostgreSQL y Redis usan una red interna sin puertos publicados. El collector dispone de acceso saliente; el servicio web publica el puerto 8000. La imagen de la aplicación usa Python 3.12.14 slim.
 
-El archivo de contraseña se monta como secreto local de Compose, no se copia a la imagen. Como los secretos de Compose local son archivos montados, su seguridad depende del sistema anfitrión y de quienes tengan acceso al daemon Docker. No registrar el contenido en logs. El usuario PostgreSQL configurado inicialmente es propietario de la base y tiene privilegios administrativos en este entorno local; no exponerlo a redes no confiables. Cambiar el archivo de contraseña después de inicializar un volumen no modifica automáticamente la contraseña almacenada. El volumen no sustituye un respaldo y no se implementa purga automática.
+## Inicio
 
-Las etiquetas de imágenes y los rangos de dependencias pueden recibir actualizaciones compatibles, por lo que una reconstrucción posterior no garantiza artefactos idénticos. Para una entrega reproducible estricta deberán fijarse y verificarse digests y versiones de dependencias. Redis puede perder todo su contenido al reiniciar. La prueba acotada no valida recuperación automática, supervisión continua ni cobertura sostenida.
+Desde una clonación nueva, en la carpeta del repositorio, generar una contraseña privada para PostgreSQL y arrancar los servicios:
+
+```sh
+(umask 077 && openssl rand -hex 32 > .postgres_password)
+docker compose up --build
+```
+
+Abrir `http://localhost:8000/`. El primer arranque descarga imágenes y dependencias y puede tardar; el collector necesita conexión y mercados elegibles para generar observaciones. Una vista sin señales positivas no implica una falla. El acceso, la visualización y la publicación de datos están sujetos a las condiciones de terceros.
+
+Opcionalmente, para usar un archivo de contraseña fuera del repositorio, copiar `.env.example` a `.env` y asignar a `FINNET_DB_PASSWORD_FILE` su ruta absoluta. El secreto de Compose es un archivo montado, no se copia a la imagen; su seguridad depende del anfitrión y del acceso al daemon Docker. No usar una contraseña de otro servicio ni registrar su contenido.
+
+## Operación
+
+```sh
+docker compose ps
+docker compose logs -f collector web
+docker compose stop
+docker compose up -d
+```
+
+`stop` detiene los servicios sin borrar contenedores ni volumen; `up -d` los reanuda. `docker compose down` elimina contenedores y redes, pero conserva el volumen PostgreSQL. No usar `down -v` si se desea conservar el historial. Cambiar el archivo de contraseña después de inicializar el volumen no cambia automáticamente la contraseña de PostgreSQL. El volumen no sustituye un respaldo y no hay purga automática.
+
+## Experimento acotado
+
+```sh
+docker compose --profile experiment run --rm finnet
+```
+
+El experimento observa un mercado público durante aproximadamente 20 segundos y termina. Usa PostgreSQL y Redis de este proyecto Compose; es una prueba de integración, no un sustituto del collector continuo. Puede fallar por conectividad o ausencia de mercados elegibles.
+
+## Limitaciones
+
+Las señales son observacionales y no acreditan una ganancia ejecutable. PostgreSQL y Redis no comparten transacción; Redis es efímero y puede mostrar temporalmente un estado anterior durante una partición. Los lotes no confirmados en memoria pueden perderse. El usuario PostgreSQL inicial tiene privilegios administrativos en este entorno local. Las etiquetas de imágenes y las dependencias no están fijadas por digest o archivo de bloqueo, por lo que una reconstrucción futura puede diferir.

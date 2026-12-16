@@ -578,7 +578,7 @@
           <div class="hint" id="live-waiting-hint">—</div>
         </div>
         <div class="card accent-emerald">
-          <div class="label">Oportunidades Confirmadas</div>
+          <div class="label">Episodios de señales positivas activos</div>
           <div class="value" id="live-opps">—</div>
           <div class="hint" id="live-opps-hint">—</div>
         </div>
@@ -610,7 +610,7 @@
                 <th>Costo Lote (VWAP)</th>
                 <th>Liquidez Libro (YES / NO)</th>
                 <th>Fees Est.</th>
-                <th>Margen Neto</th>
+                <th>Margen estimado tras comisiones</th>
                 <th>Clasificación</th>
                 <th>Hora (UTC)</th>
               </tr>
@@ -720,7 +720,7 @@
         <div class="panel-header">
           <div class="panel-title-group">
             <h2>Registro Durable de Episodios (OpportunityEpisode)</h2>
-            <small>Historial consolidado de oportunidades detectadas y su causa de cierre</small>
+            <small>Historial consolidado de señales observadas y su causa de cierre; no acredita rentabilidad ejecutable</small>
           </div>
         </div>
         <div class="table-wrap">
@@ -769,7 +769,7 @@
                 <th>Suma Best Ask</th>
                 <th>Costo Lote (VWAP)</th>
                 <th>Liquidez</th>
-                <th>Margen Neto</th>
+                <th>Margen estimado tras comisiones</th>
                 <th>Clasificación</th>
               </tr>
             </thead>
@@ -785,6 +785,7 @@
   <script>
     let lastHistory = null;
     let lastSeries = null;
+    let seriesRequestId = 0;
     let lastLiveMarkets = [];
     let autoZoom = true;
     let userPickedMarket = '';
@@ -944,6 +945,8 @@
           const title = m.market_title || shortId(m.condition_id);
           return `<option value="${escHtml(m.condition_id)}"${m.condition_id === activeId ? ' selected' : ''}>${escHtml(title)} (Δ ${escHtml(m.range_bps)} bps · ${m.samples} m.)</option>`;
         }).join('');
+      } else {
+        chartSelect.innerHTML = '<option value="">Sin mercados disponibles</option>';
       }
 
       const rawPoints = (seriesData.points || []).filter(e => e.combined_cost !== null);
@@ -1124,15 +1127,22 @@
     }
 
     async function loadSeries() {
+      const requestId = ++seriesRequestId;
+      const box = document.getElementById('cost-chart-box');
+      if (!lastSeries) box.innerHTML = '<div class="notice">Cargando serie histórica...</div>';
       try {
         const qs = userPickedMarket ? `?condition_id=${encodeURIComponent(userPickedMarket)}&limit=350` : '?limit=350';
         const res = await fetch('/api/series' + qs);
+        if (!res.ok) throw new Error('HTTP error');
         const data = await res.json();
-        if (data.error) return;
+        if (requestId !== seriesRequestId) return;
+        if (data.error) throw new Error('Series unavailable');
         lastSeries = data;
         renderSeriesChart(data);
       } catch (err) {
-        // Ignorar fallo transitorio de red
+        if (requestId !== seriesRequestId) return;
+        lastSeries = null;
+        box.innerHTML = '<div class="notice">Serie histórica no disponible. Usa Actualizar para reintentar; también se reintentará automáticamente.</div>';
       }
     }
 
@@ -1235,7 +1245,7 @@
 
         if (data.opportunities_count !== null && data.opportunities_count !== undefined) {
           document.getElementById('live-opps').textContent = String(data.opportunities_count);
-          document.getElementById('live-opps-hint').textContent = 'Verificadas contra PostgreSQL';
+          document.getElementById('live-opps-hint').textContent = 'Episodios contrastados con PostgreSQL; no garantizan ejecución';
         } else {
           document.getElementById('live-opps').textContent = 'Sin confirmar';
           document.getElementById('live-opps-hint').textContent = `${data.visible_signals_count || 0} positivas en vista parcial`;
@@ -1279,12 +1289,26 @@
       }
     }
 
+    function showHistoryError(message) {
+      lastHistory = null;
+      for (const id of ['hist-episodes', 'hist-positives', 'hist-evals', 'hist-coverage']) {
+        document.getElementById(id).textContent = 'No disponible';
+      }
+      document.getElementById('reasons-box').textContent = 'Historial no disponible';
+      for (const [id, columns] of [['summaries-tbody', 4], ['episodes-tbody', 8], ['recent-tbody', 9]]) {
+        document.getElementById(id).innerHTML = `<tr><td colspan="${columns}" class="notice">${escHtml(message)}</td></tr>`;
+      }
+    }
+
     async function loadHistory() {
       try {
         const res = await fetch('/api/history?limit=120');
         const data = await res.json();
+        if (data.error) {
+          showHistoryError(`Historial no disponible: ${data.error}`);
+          return;
+        }
         lastHistory = data;
-        if (data.error) return;
 
         document.getElementById('hist-episodes').textContent = String(data.stats.total_episodes);
         document.getElementById('hist-positives').textContent = String(data.stats.positive_evaluations);
@@ -1346,7 +1370,7 @@
           `).join('');
         }
       } catch (err) {
-        document.getElementById('episodes-tbody').innerHTML = '<tr><td colspan="8" class="notice">No se pudo consultar /api/history.</td></tr>';
+        showHistoryError('No se pudo consultar /api/history.');
       }
     }
 
